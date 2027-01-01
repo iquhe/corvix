@@ -40,7 +40,10 @@ async function check(theme, stage) {
   }
   async function click(selector) {
     await run(s => document.querySelector(s + ':enabled').click(), selector)
-    await frame()
+    // 隐藏窗口的绘制频率与数据回执无关。按实际选中或清空状态等待。
+    if (selector.startsWith('.ho-grid input')) await until(() => run(s => document.querySelector(s)?.checked, selector))
+    else if (selector === '.ho-discard') await until(() => run(() => document.querySelector('#ho-note')?.value === ''))
+    else if (!process.argv.includes('--drafts')) await frame()
   }
   const target = { id: 'qa', rev: 1, bind: 'test-only', host: 'example.invalid', service: '替身', model: 'demo', name: '测试岗' }
   const returning = stage.startsWith('back')
@@ -96,14 +99,14 @@ async function check(theme, stage) {
       post({data:{...data,serial:2,handoff:{...handoff,targets:[target,other]}}})
       await until(()=>run(()=>document.querySelectorAll('.ho-grid input[type=radio]').length===2))
       await run(()=>document.querySelectorAll('.ho-grid input[type=radio]')[1].click())
-      await frame()
+      await until(()=>run(()=>document.querySelectorAll('.ho-grid input[type=radio]')[1]?.checked))
       assert.equal(await run(()=>document.querySelector('.ho-grid input[type=checkbox]').checked),false)
       assert.equal((await fields()).value,note)
       await click('.ho-grid input[type=checkbox]')
       post({data:{...data,serial:3,handoff:{...handoff,targets:[target,{...other,model:'changed'}]}}})
-      await frame()
+      await until(()=>run(()=>document.querySelector('.ho-grid')?.innerText.includes('changed')))
       post({data:{...data,serial:4,handoff:{...handoff,targets:[target,other]}}})
-      await frame()
+      await until(()=>run(()=>!document.querySelector('.ho-grid')?.innerText.includes('changed')))
       assert.equal(await run(()=>document.querySelectorAll('.ho-grid :checked').length),0)
       assert.equal((await fields()).value,note)
       assert.deepEqual(commands,[])
@@ -128,6 +131,7 @@ async function check(theme, stage) {
         await until(()=>run(()=>!!document.querySelector('#ho-note')))
         await fields()
         await wc.insertText(note+'新稿')
+        await until(()=>run(v=>document.querySelector('#ho-note')?.value===v,note+'新稿'))
       }
       post({id:commands[1].id,error:stage==='receipt-error'?'拒绝批准':undefined,
         data:{...data,serial:5,handoff:{...handoff,records:[row],total:1}}})
@@ -138,9 +142,13 @@ async function check(theme, stage) {
     }
     if (stage.endsWith('restore')) {
       let serial=1
-      const change=async (h,id,error)=>{
-        post({data:{...data,serial:++serial,handoff:h},id,error})
-        await frame()
+      const change=async (h,id)=>{
+        // 以界面可见的投影序号同步，避免上一份同名任务的旧控件误命中。
+        serial++
+        const title=h ? '交接回放 '+serial : ''
+        post({data:{...data,serial,handoff:h && {...h,title}},id})
+        await until(()=>run(v=>v ? document.querySelector('.ho-breadcrumb span')?.textContent===v :
+          !document.querySelector('.ho-frame'),title))
       }
       const picks=()=>run(()=>Array.from(document.querySelectorAll('.ho-grid input'),x=>x.checked))
       const selected=await picks()
@@ -158,7 +166,7 @@ async function check(theme, stage) {
       await change(handoff)
       assert.equal((await fields()).value,note,'关面板重开同一任务应恢复说明')
       assert.deepEqual(await picks(),selected)
-      assert.equal(await run(()=>!!document.querySelector('.ho-route pre')),false)
+      assert.equal(await run(()=>!!document.querySelector('.ho-frame pre')),false)
       const changed={...handoff,version:2,hash:'b',rev:2}
       await change(changed)
       assert.equal((await fields()).value,note)
