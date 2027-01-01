@@ -115,7 +115,11 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
       role="combobox" aria-expanded="true" aria-controls="person-options" aria-activedescendant={active}
       value={target.query} onChange={e=>reset({...target,query:e.target.value})}
       onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }}
-      onKeyDown={onKey} onBlur={() => { composing.current = false; reset(null) }} />}
+      onKeyDown={onKey} onBlur={e => {
+        composing.current = false
+        // 切到别的应用时保留本窗口的筛选和高亮。真正切换输入控件时才收起。
+        if (e.relatedTarget || document.hasFocus()) reset(null)
+      }} />}
     {!options.length && <p>{agents.length ? '未找到匹配岗位' : '还没有可选岗位，请先在成员中配置。'}</p>}
     <div role="listbox" id="person-options" aria-label="咨询岗位" onMouseDown={e=>e.preventDefault()}>
       {options.map(({a, reason}, i) => <button type="button" role="option" id={'person-' + i} key={a.id}

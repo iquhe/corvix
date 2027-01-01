@@ -24,7 +24,7 @@ if (!runner) process.once('exit', () => fs.rmSync(dir, { recursive:true, force:t
 async function run() {
   session.defaultSession.enableNetworkEmulation({ offline:true })
   session.defaultSession.webRequest.onBeforeRequest((r,cb) => cb({cancel: !/^(file|data):/.test(r.url)}))
-  const win = new BrowserWindow({ width:1280, height:810, useContentSize:true, show:manual, titleBarStyle:'hiddenInset',
+  const win = new BrowserWindow({ width:1280, height:810, useContentSize:true, show:false, titleBarStyle:'hiddenInset',
     webPreferences:{ preload:path.resolve(__dirname,'../runtime/preload.cjs'), sandbox:true, contextIsolation:true, nodeIntegration:false, backgroundThrottling:false } })
   const wc = win.webContents
   const executor = {kind:'api',profile:'local',model:'studio-chat'}
@@ -75,6 +75,8 @@ async function run() {
     await see(()=>!!document.querySelector('.composer textarea'))
     await edit(question)
     if(manual){
+      await js(()=>document.activeElement?.blur())
+      win.showInactive()
       console.log('演练就绪',process.pid)
       await new Promise(resolve=>win.once('closed',resolve))
     }else{
