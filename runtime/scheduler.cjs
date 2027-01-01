@@ -147,7 +147,7 @@ function refreshSecrets() {
   try {
     for (const ref of missed) if (!seenRefs.has(ref)) store.forgetPurged(ref)
   } catch (e) {
-    audit(root, { event: 'purge-error', stage: 'mark', code: e.code ?? 'ERROR' })
+    jot({ event: 'purge-error', stage: 'mark', code: e.code ?? 'ERROR' })
   }
   chatCache = null
   // 正在运行的内置智能体和对话执行进程也要认得新保存的密钥，用来遮蔽和检查。只发给我们自己的执行进程，它不会转给外部 CLI。
@@ -232,7 +232,7 @@ function sweepStore() {
     chatCache = null
     if (store.flush()) todo.store = false
   } catch (e) {
-    audit(root, { event: 'purge-error', stage: 'db', code: e.code ?? 'ERROR' })
+    jot({ event: 'purge-error', stage: 'db', code: e.code ?? 'ERROR' })
     return false
   }
   return true
@@ -242,9 +242,9 @@ function sweepCanvases() {
     const { failed, fixed } = canvases.purge([...todo.keys.keys()], knownSecrets())
     todo.stuck = fixed
     if (!failed) todo.canvas = false
-    else audit(root, { event: 'purge-error', stage: 'canvas', count: failed })
+    else jot({ event: 'purge-error', stage: 'canvas', count: failed })
   } catch (e) {
-    audit(root, { event: 'purge-error', stage: 'canvas', code: e.code ?? 'ERROR' })
+    jot({ event: 'purge-error', stage: 'canvas', code: e.code ?? 'ERROR' })
   }
   return !todo.canvas
 }
@@ -252,7 +252,7 @@ function sweepCanvases() {
 function sweepDir(name) {
   if (running.has(name)) return true
   if (purgeRun(path.join(runsDir(), name), [...todo.keys.keys()], knownSecrets())) {
-    audit(root, { event: 'purge-error', stage: 'log', run: name })
+    jot({ event: 'purge-error', stage: 'log', run: name })
     return false
   }
   todo.dirs.delete(name)
@@ -269,7 +269,7 @@ function sweepDone() {
       for (const ref of refs) store.markPurged(ref)
     } catch (e) {
       // 只是没记下来：下次启动会再核对一遍。
-      audit(root, { event: 'purge-error', stage: 'mark', code: e.code ?? 'ERROR' })
+      jot({ event: 'purge-error', stage: 'mark', code: e.code ?? 'ERROR' })
     }
   }
   // 换掉或解绑的旧密钥一直留到现在才删：清理完之前它是重启后继续清理的唯一依据。
@@ -805,15 +805,25 @@ function settleDrops(ok) {
 const running = new Map()
 // 只跟踪本次调度器亲自收到的退出回执。重启后保留磁盘记录，等待人工核实。
 const draining = new Map()
-const log = (t, kind, extra = {}) =>
-  audit(root, {
-    event: kind,
-    task: t.id,
-    op: t.op?.id,
-    generation: t.op?.generation,
-    pid: t.op?.pid,
-    ...extra,
-  })
+const logRow = (t, kind, extra = {}) => ({
+  event: kind,
+  task: t.id,
+  op: t.op?.id,
+  generation: t.op?.generation,
+  pid: t.op?.pid,
+  ...extra,
+})
+// 本机日志只是旁证，任务状态以数据库为准。记日志时，状态已经入库，或者决定已经交给执行进程：
+// 这时因为日志写不进去就中断，会留下没启动的占用，或者把做过的事说成没做。所以写不进去只少记一笔，不打断后面的步骤，
+// 也不会让调度器退出。数据库自己写不进去时，另由 fail 停止派发。
+function jot(x) {
+  try {
+    audit(root, x)
+  } catch {}
+}
+const log = (t, kind, extra) => jot(logRow(t, kind, extra))
+const why = (e) => (e.code === 'ENOSPC' ? '磁盘空间不足，请腾出空间后重试' : e.code || e.message)
+const dbError = (e) => !!outage || !!e.code?.startsWith?.('ERR_SQLITE')
 const channelErrors = new Set(['EPIPE', 'ECONNRESET', 'ERR_IPC_CHANNEL_CLOSED', 'ERR_IPC_DISCONNECTED'])
 let closing = false
 let ipcFailed = false
@@ -823,7 +833,7 @@ function closeIPC(stage, error) {
   if (stage && !ipcFailed) {
     ipcFailed = true
     process.exitCode ||= 1
-    audit(root, { event: 'ipc-error', stage, code: error?.code ?? 'NOT_CONNECTED' })
+    jot({ event: 'ipc-error', stage, code: error?.code ?? 'NOT_CONNECTED' })
   }
   if (closing) return
   closing = true
@@ -932,10 +942,11 @@ function send(id, error, refused) {
 }
 function fail(e, id) {
   if (e.code?.startsWith('ERR_SQLITE')) {
-    if (!outage) audit(root, { event: 'sqlite-error', code: e.code, message: e.message })
-    outage = '数据库写入失败 · 结果未知，已停止派发。可安全停止，退出重开后核实。'
+    const first = !outage
+    outage = '数据库写入失败 · 结果未知，已停止派发。请检查磁盘空间。可安全停止，退出重开后核实。'
+    if (first) jot({ event: 'sqlite-error', code: e.code, message: e.message })
   }
-  send(id, outage || (e.code ? '现场不可用 · ' + e.code : e.message), !outage && !e.code && e.refused === true)
+  send(id, outage || (e.code === 'ENOSPC' ? '磁盘空间不足，这一步可能没有全部完成。请先腾出空间，核对当前状态后再决定是否重试' : e.code ? '现场不可用 · ' + e.code : e.message), !outage && !e.code && e.refused === true)
 }
 function freeze(t, reason) {
   if (t.issue !== reason) {
@@ -2037,7 +2048,7 @@ function startChats(batch, cmd, prepare) {
   for (const { t } of batch) {
     const op = t.op
     setImmediate(() => {
-      if (process.connected && !outage) wrap(() => dispatch(t.id, op, prepare))
+      if (process.connected && !outage) wrap(() => launchOp(t.id, op, prepare))
     })
   }
 }
@@ -2307,6 +2318,17 @@ function unstarted(t, why) {
   event(t, why)
   store.save(t, null, 'release', op.kind === 'chat' ? [note(t, why + '。消息没有发出，可以重试', 'error')] : [])
 }
+// 派发途中出错、执行进程还没有创建：什么都没执行，释放占用并写明原因。数据库出错或进程已经创建的，不在这里下结论。
+function launchOp(id, token, prepare) {
+  try {
+    dispatch(id, token, prepare)
+  } catch (e) {
+    if (dbError(e) || running.has(token.id)) throw e
+    const t = current(id, token)
+    if (t.op.pid) throw e
+    unstarted(t, '没有启动 · ' + why(e))
+  }
+}
 function dispatch(id, token, prepare) {
   const t = current(id, token)
   const op = t.op
@@ -2405,7 +2427,7 @@ function dispatch(id, token, prepare) {
       env: { HOME: root, TMPDIR: root, PATH: windows ? process.env.PATH : '/usr/bin:/bin', ELECTRON_RUN_AS_NODE: '1' },
     })
   } catch (e) {
-    return unstarted(t, '执行进程没有启动 · ' + (e.code || e.message))
+    return unstarted(t, '执行进程没有启动 · ' + why(e))
   }
   if (!child.pid) {
     // 系统拒绝创建进程时没有进程号，原因随后由 error 事件给出，这里要接住它。
@@ -2436,13 +2458,16 @@ function dispatch(id, token, prepare) {
       if (left) latest.op.left = true
       log(latest, 'exit', { code, signal })
       if (op.fault === 'orphan' && latest.op.child && alive(latest.op.child)) interrupt(latest, 'orphan')
-      if (!outage) reconcile(latest, receipt.failed ? null : { ...receipt, code, signal })
+      if (outage) return
+      if (receipt.unsent && !latest.op.stopping) return unstarted(latest, receipt.unsent)
+      reconcile(latest, receipt.failed ? null : { ...receipt, code, signal })
     })
   })
   op.pid = child.pid
   delete op.handoff
   op.phase = '执行中'
   event(t, '进程启动 · PID ' + child.pid)
+  let handed = false
   try {
     store.save(t)
     log(t, 'spawn')
@@ -2524,11 +2549,14 @@ function dispatch(id, token, prepare) {
             },
       ),
     )
+    handed = true
     // 开发已启动才允许并行外发。准备请求独立收尾，不等候开发交付，也不会触发正式验证。
     beginPreparation?.()
   } catch (e) {
     child.stdin.end()
-    throw e
+    if (handed || dbError(e)) throw e
+    // 进程在等任务内容，没有等到就会退出，什么都不执行。等它退出后再释放占用。
+    receipt.unsent = '任务内容没有交给执行进程，没有执行 · ' + why(e)
   }
 }
 function wrap(fn, id) {
@@ -2808,8 +2836,14 @@ function approveReview(t, p, cmd) {
   guard(again.body === p.body && again.bodySha === p.bodySha, '请求内容与预览不一致，已停止发送')
   guard(!redaction.exposes(p.body, knownSecrets()), '待发正文里出现了已保存的密钥，已停止发送')
   const dir = path.join(root, 'runs', 'review-' + p.id)
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  fs.writeFileSync(path.join(dir, 'request.json'), p.body, { mode: 0o600, flag: 'wx' })
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(dir, 'request.json'), p.body, { mode: 0o600, flag: 'wx' })
+  } catch (e) {
+    // 写了一半的文件要拿掉，否则腾出空间后再批准会被当成“已经存在”。
+    if (e.code !== 'EEXIST') fs.rmSync(dir, { recursive: true, force: true })
+    throw Error('复核请求没有发出，预览仍然保留 · ' + why(e))
+  }
   t.reviews ??= []
   t.reviews.push({
     id: p.id,
@@ -2829,8 +2863,9 @@ function approveReview(t, p, cmd) {
   event(t, '复核请求已发送 · ' + p.host + ' · ' + p.totalBytes + ' 字节')
   store.save(t, cmd)
   log(t, 'review-sent', { review: p.id, host: p.host, bytes: p.totalBytes, bodySha: p.bodySha })
-  const sending =
-    cfg.kind === 'cli'
+  let sending
+  try {
+    sending = cfg.kind === 'cli'
       ? cliReview.run({
           tool: cfg.tool,
           bin: cfg.bin,
@@ -2842,6 +2877,10 @@ function approveReview(t, p, cmd) {
           redact: redactAll(),
         })
       : review.send({ url: p.url, body: p.body, model: p.model, env: reviewEnv() })
+  } catch (e) {
+    // 本机工具启动前就出错：没有发送任何内容，不能一直停在“发送中”。
+    return finishReview(t.id, p.id, { status: 'failed', error: '复核工具没有启动，内容没有发出 · ' + why(e) })
+  }
   sending.then((result) => {
     if (!closing) wrap(() => finishReview(t.id, p.id, result))
   })
@@ -2854,10 +2893,16 @@ function finishReview(taskId, reviewId, result) {
   // 复核回复可能回显任何一个已保存的密钥，不只是本次服务的：入库、留档前统一遮蔽。
   const { responseText, ...rest } = redaction.deepScrub(result, redactAll())
   Object.assign(r, rest, { ended: Date.now() })
-  fs.writeFileSync(path.join(root, 'runs', 'review-' + reviewId, 'response.json'), responseText ?? '', { mode: 0o600 })
+  // 回复已经收到、可能已经计费：留档失败不能让复核一直停在“发送中”。
+  let unsaved = ''
+  try {
+    fs.writeFileSync(path.join(root, 'runs', 'review-' + reviewId, 'response.json'), responseText ?? '', { mode: 0o600 })
+  } catch (e) {
+    unsaved = ' · 原始回复没有写入磁盘（' + (e.code || e.message) + '）'
+  }
   const detail =
     r.status === 'done' ? ' · ' + r.findings.length + ' 个问题' : r.status === 'failed' ? ' · ' + r.error : ''
-  event(t, (REVIEW_LABELS[r.status] ?? r.status) + detail, { kind: 'review' })
+  event(t, (REVIEW_LABELS[r.status] ?? r.status) + detail + unsaved, { kind: 'review' })
   log(t, 'review-' + r.status, { review: reviewId, findings: r.findings?.length ?? null })
   store.save(t)
 }
@@ -3225,7 +3270,7 @@ function action(req) {
       log(t, 'approved', { alias: !!req.alias })
       if (t.op.fault === 'approved') interrupt(t, 'approved')
       setImmediate(() => {
-        if (process.connected) wrap(() => dispatch(t.id, t.op))
+        if (process.connected) wrap(() => launchOp(t.id, t.op))
       })
       return
     }
@@ -3272,7 +3317,7 @@ const skills = skillStore.create({
   exposes: (s) => redaction.exposes(s, knownSecrets()),
   clean: (s) => redaction.cleaner(knownSecrets())(String(s)),
 })
-const copies = skillCopies.create({ root, share: skills.share, known: skills.all, log: (x) => audit(root, x) })
+const copies = skillCopies.create({ root, share: skills.share, known: skills.all, log: jot })
 let copiesAt = 0
 const projectOf = (t) => (t?.repo?.workspace ? { source: t.repo.source ?? t.repo.workspace, dir: t.repo.workspace } : null)
 function agentDirectory(dir) {
@@ -3413,7 +3458,7 @@ function viewFiles(req) {
         }),
       })
     } else {
-      const found = readFile(t.repo.workspace, req.path)
+      const found = readFile(t.repo.workspace, req.path, undefined, undefined, Infinity)
       guard(!found.error, found.error)
       const content = clean(found.content)
       Object.assign(out, { content, lines: found.totalLines, masked: content !== found.content })
@@ -3485,7 +3530,7 @@ const boards = canvasRuns.create({
   exposes: (s) => redaction.exposes(s, knownSecrets()),
   clean: (s) => redaction.cleaner(knownSecrets())(String(s)),
   every: launch.profile ? Number(process.env.CORVIX_MEDIA_EVERY) || undefined : undefined,
-  log: (x) => audit(root, x),
+  log: jot,
   emit: (x) => sendCanvas({ event: 'run', canvas: x.id, run: x.run }),
   service(id) {
     const p = settings.profiles.find((x) => x.id === id)
@@ -3521,7 +3566,7 @@ try {
 } catch (e) {
   // 画布读不了不能挡住任务和对话。
   restoreFailed = true
-  audit(root, { event: 'canvas-restore-error', code: e.code ?? 'ERROR' })
+  jot({ event: 'canvas-restore-error', code: e.code ?? 'ERROR' })
 }
 // 安装前用同一条 IPC 队列做最后一次检查，页面不能直接发送内部探测命令。
 process.on('message', req => {

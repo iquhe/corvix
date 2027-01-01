@@ -174,6 +174,8 @@ export type Skill = {
   origin: 'mine' | 'project'
   enabled: boolean
   changed?: boolean
+  // 内容指纹还没存进磁盘，存上之前停用
+  unsaved?: boolean
   linked?: boolean
   // error：不能用；closed：连内容都不能看，只有原因
   error?: string
@@ -515,6 +517,9 @@ declare global {
     }
   }
 }
+// 同一条件后来又人工核实过：结论以最后一次为准，和调度器的 assessment 一致。rows 是同一条件、同一版本的记录。
+export const replaced = (rows: Evidence[], e: Evidence) =>
+  e.source === 'manual' && !e.legacy && rows.slice(rows.indexOf(e) + 1).some((x) => x.source === 'manual' && !x.legacy)
 export const time = (at: number) => new Date(at).toTimeString().slice(0, 8)
 export const items = ['C1', 'C2']
 export const detail = (item: string) => (item === 'C1' ? '默认模板保持两列' : '开启后末尾追加备注')
