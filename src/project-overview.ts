@@ -12,6 +12,7 @@ type ProjectRow = { key: string; name: string } & Record<Column, InboxRow[]>
 function category(row: InboxRow, task: Task, action?: string): Column | undefined {
   const status = row.team?.status
   if (task.team?.closed?.accepted === false || status === '已完成' || status === '已关闭') return
+  if (row.chat) return row.chat.label === '待核实' ? '异常' : '待处理'
   if (action === '待批准') return '待处理'
   if (action === '待核实' || row.handoff?.status === 'unknown') return '异常'
   if (action || row.handoff) return '待处理'
@@ -31,7 +32,7 @@ function projectKey(task: Task) {
 // 项目编号看来源，任务短码看重名标题。只修改显示名，保留普通协作原来的提示条件。
 export function inboxProjects(queue: Queue) {
   const { rows, byId } = queue.inbox
-  const hints = teamProjects(queue, rows, task => inboxTitle(task, byId.get(task.id)?.handoff))
+  const hints = teamProjects(queue, rows, task => inboxTitle(task, byId.get(task.id)))
   const groups = new Map<string, Map<string, Project[]>>()
   for (const [id, hint] of hints) {
     const name = (hint.name || '独立空间').normalize('NFC').toLowerCase()

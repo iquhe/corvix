@@ -1,6 +1,7 @@
 import type { Data, Job, Task, TeamView, Turn } from './model'
 import { analyze } from './workflow-plan'
 import { inboxItem } from './task-inbox'
+import { chatReminder, type ChatReminder } from './chat-inbox'
 import { collectInbox, type HandoffTarget } from './handoff-inbox'
 
 // 中断时请求仍在原记录里。逐岗核对，保留其他在途岗位真正待批的操作。
@@ -57,6 +58,12 @@ export function taskQueue(data: Pick<Data, 'teams' | 'tasks'>) {
   }
   const pending = teams.filter(row => items.has(row.id)).sort((a, b) => items.get(a.id)!.priority - items.get(b.id)!.priority)
   return { tasks, teams, items, pending, inbox: collectInbox(tasks, teams, items), incomplete: teams.length < summaries.length }
+}
+
+export function matchesChat(data: Data, target: ChatReminder) {
+  if (data.outage || data.history || data.selected !== target.task || data.chat?.task !== target.task) return false
+  const task = data.tasks.find(t => t?.id === target.task)
+  return !!task && chatReminder(task)?.signature === target.signature
 }
 
 export function matchesHandoff(data: Data, target: HandoffTarget, opening = false) {

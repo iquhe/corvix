@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AlertTriangle, ArrowLeft, Menu, MessageSquare, PanelRight, Plus, RefreshCw } from 'lucide-react'
 import { Modal, tone } from './views'
@@ -16,8 +16,9 @@ import { useUpdates } from './updates'
 import { SettingsPage } from './settings'
 import { PlanAdvice, type PlanDraft } from './plan-advice'
 import { TaskCenter, TeamNotice, type CenterLaunch } from './task-center'
-import { inboxTarget, matchesHandoff, matchesInbox, taskQueue, type InboxTarget } from './task-queue'
+import { inboxTarget, matchesChat, matchesHandoff, matchesInbox, taskQueue, type InboxTarget } from './task-queue'
 import { HandoffButton, HandoffCenter } from './handoff'
+import type { ChatReminder } from './chat-inbox'
 import type { HandoffTarget } from './handoff-inbox'
 import { settleHandoff } from './handoff-draft'
 import { AgentCenter } from './agent-center'
@@ -65,8 +66,17 @@ function App() {
   const [searching, search] = useState(false)
   const picking = useRef<{
     id: string; task: string; history: number; dest: Page; target?: InboxTarget; returning: boolean
-    handoff?: HandoffTarget; epoch?: number; opening?: boolean
+    handoff?: HandoffTarget; chat?: ChatReminder; epoch?: number; opening?: boolean
   } | null>(null)
+  const chatLanding = useRef<ChatReminder | undefined>(undefined)
+  useLayoutEffect(() => {
+    const target = chatLanding.current
+    chatLanding.current = undefined
+    if (!target || lost || !data || !matchesChat(data, target)) return
+    // 只定位这一次，避免刷新时抢走滚动位置或把键盘焦点移到批准按钮。
+    const selector = target.label === '待核实' ? '.talk > .actions.inline' : '.talk > .pending'
+    document.querySelector(selector)?.scrollIntoView({ block: 'nearest' })
+  }, [data, lost])
   const positions = useRef(new Map<string, ReadingPosition>())
   const [origin, remember] = useState<{ task: string; history: number; page: Page }>()
   const [landing, land] = useState('')
@@ -164,6 +174,7 @@ function App() {
       const matches = picked && current && !msg.error && d.selected === pick.task &&
         (d.history ?? 0) === pick.history && d.tasks.some(t => t.id === pick.task && t.type === 'repo') &&
         (!pick.target || matchesInbox(d, pick.target)) &&
+        (!pick.chat || (d.epoch === pick.epoch && matchesChat(d, pick.chat))) &&
         (!pick.handoff || (d.epoch === pick.epoch && matchesHandoff(d, pick.handoff, pick.opening)))
       if (matches && pick.handoff && !pick.opening) {
         // 选择会刷新工作树。收到本次选择的回执后才打开，两个步骤共用同一份只读目标。
@@ -176,6 +187,7 @@ function App() {
         picking.current = null
         switchTask(false)
         if (matches) {
+          if (pick.chat) chatLanding.current = pick.chat
           if (pick.target || pick.handoff?.team) {
             chooseTeam(pick.target?.id ?? pick.task)
             land(pick.id)
@@ -185,7 +197,7 @@ function App() {
           turn(pick.dest)
         } else {
           turn('home')
-          warn(msg.error || (pick.target || pick.handoff ? '待办状态或版本已变化，请从收件箱重新核对。' : '未确认切换结果，请重新选择任务。'))
+          warn(msg.error || (pick.target || pick.handoff || pick.chat ? '待办状态或版本已变化，请从收件箱重新核对。' : '未确认切换结果，请重新选择任务。'))
         }
       }
       // 刷新、切换任务或迟到的回执都不能收走草稿。结果不明时只允许复制和关闭。
@@ -275,7 +287,7 @@ function App() {
     },
   }
   const chat = t?.mode === 'chat'
-  const select = (task: string, h = 0, dest: Page = '', target?: InboxTarget | HandoffTarget, returning = false) => {
+  const select = (task: string, h = 0, dest: Page = '', target?: InboxTarget | HandoffTarget | ChatReminder, returning = false) => {
     // 失联后只能返回窗口里已打开的任务，不能再请求切换或重读。
     if (picking.current || (lost && task !== t?.id)) return
     toggle(false)
@@ -285,7 +297,8 @@ function App() {
     const id = crypto.randomUUID()
     if (!target && !returning && page !== 'teams') remember(undefined)
     picking.current = { id, task, history: h, dest, returning,
-      ...(target && 'status' in target ? { handoff: target, epoch: data.epoch + 1 } : { target }) }
+      epoch: data.epoch + 1,
+      ...(target && 'status' in target ? { handoff: target } : target && 'label' in target ? { chat: target } : { target }) }
     switchTask(true)
     send('select', { id, task, history: h })
   }
@@ -331,14 +344,15 @@ function App() {
     if (id) chooseTeam(id)
     turn('teams')
   }
-  const openInbox = (id?: string, link?: HandoffTarget) => {
+  const openInbox = (id?: string, link?: HandoffTarget | ChatReminder) => {
     if (!id) return toTeams()
     const target = link ?? inboxTarget(queue, id)
     if (failure || !target || picking.current) return
     if (data.parallel) send('parallel', { action: 'close' })
-    if (t && chat && standard && !workspace && !origin) remember({ task: t.id, history: data.history || 0, page })
+    const sameChat = 'label' in target && target.task === t?.id && !history
+    if (t && chat && standard && !workspace && !origin && !sameChat) remember({ task: t.id, history: data.history || 0, page })
     show(false)
-    const conversation = 'status' in target ? !target.team : target.direct
+    const conversation = 'status' in target ? !target.team : 'label' in target || target.direct
     select(target.task, 0, conversation ? 'sessions' : 'teams', target)
   }
   const goBack = () => {
@@ -655,7 +669,7 @@ function App() {
             <div className="row actions"><button className="end" onClick={()=>send('terminal',{action:'close',session:data.terminal?.id})}>返回聊天</button></div>
           </Modal>
         : <TerminalDialog key={data.terminal.id} state={data.terminal} send={send} error={failure || error} />)}
-      {inspector === 'inbox' && <InboxPanel notice={adviceNotice} queue={queue} team={openInbox} openHandoff={link => openInbox(link.task, link)} close={() => inspect(undefined)} blocked={!!failure} />}
+      {inspector === 'inbox' && <InboxPanel notice={adviceNotice} queue={queue} team={openInbox} openReminder={link => openInbox(link.task, link)} close={() => inspect(undefined)} blocked={!!failure} />}
       {inspector === 'usage' && <UsagePanel notice={adviceNotice} tasks={tasks} close={() => inspect(undefined)} />}
       <Tools current={inspector} toggle={openInspector} visit={visit} count={queue.inbox.pending.length}
         panes={standard ? panes : []} pane={hasPanel || workspace ? at : undefined}

@@ -568,7 +568,7 @@
 
 .desk-inbox .inbox-pair > button:first-child { border-bottom: 0; padding-bottom: 4px }
 .desk-inbox .inbox-pair .inbox-handoff { padding-top: 4px }
-.desk-inbox .inbox-handoff .inbox-people { justify-content: space-between }
+.desk-inbox :is(.inbox-handoff, .inbox-chat) .inbox-people { justify-content: space-between }
 .inbox-scope { display: block; margin: 12px 0 8px; line-height: 1.65 }
 .advice-notice { width: 100%; max-width: 680px; margin: 10px 0; min-height: 34px; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--pick-text) }
 .desk-home .advice-notice { flex: none; align-self: center; margin-block: 0 10px }

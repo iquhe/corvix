@@ -50,6 +50,30 @@ jobs:
           node scripts/windows/build-host.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --test test/project-isolation.test.mjs
+      - name: 检查普通对话的审批提醒、重启核实和只读定位
+        timeout-minutes: 5
+        env:
+          ELECTRON_NO_ATTACH_CONSOLE: '1'
+          ELECTRON_CONFIG_CACHE: ${{ github.workspace }}\.cache\electron
+        run: |
+          npm install --global npm@11.8.0 --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run runtime
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test test/chat-inbox.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ("cx-chat-inbox-" + [guid]::NewGuid()))
+          try {
+            $env:TEMP = $env:TMP = $scratch.FullName
+            node scripts/start.cjs test/chat-inbox.electron.cjs --runner-cleanup
+            if ($LASTEXITCODE) { throw '普通对话提醒检查失败' }
+          } finally {
+            Remove-Item -LiteralPath $scratch.FullName -Recurse -Force -ErrorAction Stop
+          }
 
   cli-continuity:
     runs-on: windows-2025

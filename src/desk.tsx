@@ -8,6 +8,7 @@ import { Avatar } from './avatar'
 import { Modal } from './views'
 import { consultationState } from './role-progress'
 import { inboxTarget, type taskQueue } from './task-queue'
+import type { ChatReminder } from './chat-inbox'
 import { inboxTitle, type HandoffTarget, type InboxRow } from './handoff-inbox'
 import { inboxDescription } from './task-inbox'
 import { extraTeams, matchTask, paletteLimit, projectName, searchWords, teamProjects, type Project } from './palette-search'
@@ -229,7 +230,7 @@ function ProjectOverview({ queue, projects, blocked, open, taskButton }: {
             const list = row[col]
             const count = list.length
             if (!count) return <span key={col} className="project-zero">0</span>
-            const action = count === 1 ? '打开' + inboxTitle(queue.tasks.get(list[0].id)!, list[0].handoff) : column === col ? '收起列表' : '展开列表'
+            const action = count === 1 ? '打开' + inboxTitle(queue.tasks.get(list[0].id)!, list[0]) : column === col ? '收起列表' : '展开列表'
             return <button key={col} disabled={blocked} data-status={col} aria-expanded={count > 1 ? column === col : undefined}
               aria-label={row.name + ' · ' + col + ' ' + count + ' · ' + action} title={action}
               onClick={() => count === 1 ? open(list[0].id) : expand(column === col ? undefined : { key: row.key, column: col })}>
@@ -243,8 +244,8 @@ function ProjectOverview({ queue, projects, blocked, open, taskButton }: {
   </div>
 }
 
-export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }: TeamActions & {
-  notice?: ReactNode; close: () => void; blocked: boolean; openHandoff: (target: HandoffTarget) => void
+export function InboxPanel({ queue, team, openReminder, close, blocked, notice }: TeamActions & {
+  notice?: ReactNode; close: () => void; blocked: boolean; openReminder: (target: HandoffTarget | ChatReminder) => void
 }) {
   const [tab, filter] = useState<'全部' | '待我处理' | '项目'>('全部')
   const todo = tab === '待我处理'
@@ -261,23 +262,40 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
     { title: '最近完成', list: rest.filter(t => t.team!.status === '已完成').slice(0,10) },
   ]
   const [editing, remind] = useState(false)
-  const open = (id: string, link?: HandoffTarget) => {
+  const open = (id: string, link?: HandoffTarget | ChatReminder) => {
     // 收件箱跳转会重新挂载任务中心。新建表单尚未提交时保留现场。
     if (document.querySelector('main.tc .tc-plan')) return remind(true)
-    if (link) openHandoff(link)
+    if (link) openReminder(link)
     else team(id)
   }
   const openProject = (id: string) => {
-    const link = queue.inbox.byId.get(id)?.handoff
+    const row = queue.inbox.byId.get(id)
+    if (row?.chat) return open(id, row.chat)
+    const link = row?.handoff
     const action = queue.items.get(id)
     open(id, !action || (link?.status === 'unknown' && action.priority > 1) ? link : undefined)
   }
-  const taskButton = ({ id, team: view, handoff }: InboxRow) => {
+  const taskButton = (row: InboxRow) => {
+    const { id, team: view, handoff, chat } = row
     const t = queue.tasks.get(id)!
     const project = projects.get(id)
     const action = queue.items.get(id)
-    const title = inboxTitle(t, handoff)
+    const title = inboxTitle(t, row)
     const reason = handoff?.status === 'unknown' ? '交接结果未知' : '待交回'
+    const withHandoff = (button: ReactNode) => {
+      if (!handoff) return button
+      return <div key={id} className="inbox-pair">
+        {button}
+        <button disabled={blocked} className="inbox-handoff" aria-label={[title, project?.name || '独立空间', project?.code && '#' + project.code, reason].filter(Boolean).join(' · ')} onClick={() => open(id, handoff)}>
+          <span className="inbox-people">{reason} · 查看交接<ArrowUpRight /></span>
+        </button>
+      </div>
+    }
+    if (chat) return withHandoff(<button key={id} disabled={blocked} className="inbox-chat" onClick={() => open(id, chat)}>
+      <div><span className="badge yellow">{chat.label}</span><small>项目对话</small></div>
+      <b>{title}<ProjectHint project={project} /></b>
+      <span className="inbox-people">{chat.hint}<ArrowUpRight /></span>
+    </button>)
     if (handoff && !view) return <button key={id} disabled={blocked} className="inbox-handoff" onClick={() => open(id, handoff)}>
       <div><span className="badge yellow">{reason}</span><small>v1.{handoff.version}</small></div>
       <b>{title}<ProjectHint project={project} /></b>
@@ -300,13 +318,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
         </span>
       }) : !!dest.people.length && <span className="inbox-people">{dest.people.join('、')}<ArrowUpRight /></span>}
     </button>
-    if (!handoff) return button
-    return <div key={id} className="inbox-pair">
-      {button}
-      <button disabled={blocked} className="inbox-handoff" aria-label={[title, project?.name || '独立空间', project?.code && '#' + project.code, reason].filter(Boolean).join(' · ')} onClick={() => open(id, handoff)}>
-        <span className="inbox-people">{reason} · 查看交接<ArrowUpRight /></span>
-      </button>
-    </div>
+    return withHandoff(button)
   }
   return <aside className="panel desk-inbox" aria-label="协作收件箱">
     <div className="desk-heading"><Inbox /><h1>收件箱</h1><button className="quiet end" aria-label="关闭收件箱" onClick={close}><X /></button></div>
@@ -314,7 +326,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
       <button key={name} className={tab === name ? 'active' : ''} aria-pressed={tab === name}
         onClick={() => { filter(name); remind(false) }}>{name}{name === '待我处理' && ' ' + pending.length}</button>)}</nav>
     <div className="desk-scroll" key={tab}>
-      <small className="inbox-scope">{tab === '项目' ? '每个任务只计一次，待核实计入异常。' : '协作与交接按任务汇总。普通对话的审批请回原会话处理。'}</small>
+      <small className="inbox-scope">{tab === '项目' ? '每个任务只计一次，待核实计入异常。' : '点击提醒回到原任务。批准和核实仍需手动确认。'}</small>
       {editing && <p role="status">请先完成或取消正在编辑的协作任务。</p>}
       {notice}
       {blocked && <p role="alert">当前仅显示已保存状态，运行结果请重新核实。</p>}
@@ -324,7 +336,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
           <h3>{group.title}</h3>
           {group.list.map(taskButton)}
         </section>)}
-      {tab !== '项目' && (!rows.length || todo && !pending.length) && <div className="desk-clear"><CircleCheck />{todo ? '当前没有待处理事项' : '还没有协作任务或交接待办'}</div>}
+      {tab !== '项目' && (!rows.length || todo && !pending.length) && <div className="desk-clear"><CircleCheck />{todo ? '当前没有待处理事项' : '还没有任务或对话待办'}</div>}
     </div>
     <button className="quiet" onClick={() => team()}>查看全部任务 <ArrowUpRight /></button>
   </aside>

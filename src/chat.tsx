@@ -15,6 +15,7 @@ import { DispatchBrief, Verdict, confirmedVerdict, dispatchIndex, type Collabora
 import { useChatEdit } from './chat-edit'
 import { AgentPending, PickRepo, RunActions } from './repo'
 import { cliName, cliProblem, modelLabel, ModelPicker } from './model-picker'
+import { needsChatCheck } from './chat-inbox'
 import { activeApproval, time, type ChatItem, type ChatTarget, type Command, type Data, type Live, type Model, type Op, type PlanStep, type Task } from './model'
 import * as pick from './open-request'
 import { drafts, sending } from './chat-drafts'
@@ -111,7 +112,7 @@ export function ChatTab({ m, data, plan, positions, live, error, mentioned, conf
   const dispatches = useMemo(() => dispatchIndex(t, items, collaboration), [t, items, collaboration])
   const target = data.chatTarget
   const op = t.op
-  const unknown = !!op && /状态未知|失联|待核实/.test(op.phase)
+  const unknown = needsChatCheck(op)
   // 中断的历史调用可能一直没有结果。只有仍能核对到的本轮调用才显示“进行中”。
   const running = (item: ChatItem) => !!op && item.op === op.id && !unknown && !failure && !m.lost
   const granted = !!target?.ok && target.granted
