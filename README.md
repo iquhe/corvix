@@ -21,11 +21,11 @@ Corvix is a local-first desktop workbench. Set up a service or CLI once and pick
 
 **Light workbench.** The source build now uses a single light interface, including for existing profiles. Your projects and model settings carry over. Earlier installers keep their original interface.
 
-- Enter a goal in 对话 (Chats) to preview a plan, or select 项目对话 to open a local project. Local planning runs offline. Optional advice and dispatch each require confirmation.
+- Enter a goal in 对话 (Chats) to preview a plan, or open a local project with 项目对话 in the composer or the + next to the sidebar title. The + beside a project starts a chat in that project. Local planning runs offline. Optional advice and dispatch each require confirmation.
 - Press **⌘K** (**Ctrl+K** on Windows) and start typing. Use ↑ or ↓ to select a task, conversation, member, Skill or changed file name. Press Return to open it or Esc to cancel. [See search in action](docs/assets/desk-search.png). Use **⌘B** (**Ctrl+B** on Windows) to toggle the list or use the menu at the top left in a narrow window.
 - **Find team tasks by project.** In global search or 资料库 (Library), enter `门店 导出 架构` to find a store export task with an architect. For records without a project name, try `独立空间 架构 检查`. Terms can appear in any order and must match the same record. [Project search](docs/assets/desk-project-search.png) · [Independent workspace](docs/assets/desk-project-independent.png) · [Library](docs/assets/desk-project-library.png)
 - For duplicate task titles, the [inbox](docs/assets/desk-project-inbox.png), search results and library show the project name. When project names also match, search for the displayed code such as `#15c209b`. Filtering never dispatches a task. [Acceptance checks](docs/product/acceptance.en.md#a26-projects)
-- Browse runs by project in 会话 (Sessions). Inspect files and changes in 工作区 (Workspace), look up versions in 资料库 (Library) and edit templates in 自动化 (Automation).
+- Browse runs by project in 会话 (Sessions). Inspect files and changes in 工作区 (Workspace), look up versions in 资料库 (Library) and choose a template in 自动化 (Automation). Click 编辑 to change its steps.
 - The inbox separates pending, running, failed and unresolved work. The latest delivery shows formal results. Open the task center to read replies to separate questions.
 - **Inbox → Projects (收件箱 → 项目).** See running tasks, items awaiting action and exceptions by project. Click a count to open a single task or choose from several. A parallel review counts once. [Exceptions awaiting verification appear first](docs/assets/desk-project-verify.png). Opening a task never retries it. [Counting rules](docs/product/acceptance.en.md#a26-overview) · [Parallel project checks](docs/product/acceptance.en.md#a26-parallel)
 - If parallel reviews stop, follow the [inbox arrow](docs/assets/desk-inbox-recovery.png) to check each role. A process can exit with its result still unknown. Check the original conversation, worktree and bill before previewing who will retry. Canceling sends nothing. Confirming may incur another charge. [Recovery checks](docs/product/acceptance.en.md#a25-recovery)
@@ -305,7 +305,7 @@ Choose 预览批量返工 to inspect the combined text. A standard collaboration
 
 **Resume a plan after adding agents**
 
-If an assignment is missing in 使用此流程, open 智能体中心 and select [返回计划](docs/assets/desk-plan-return.png). The unsaved workflow nodes and [task form](docs/assets/desk-template.png) stay in this window. You can also use 返回编辑 to revise the flow. Check any changed steps and assignments. Excluding uncommitted edits and dispatching a batch still need explicit approval.
+If an assignment is missing in 使用此流程, open 智能体中心 and select [返回计划](docs/assets/desk-plan-return.png). The unsaved workflow nodes and [task form](docs/assets/desk-template.png) stay in this window. Use 返回模板 to return to the selected template, or 返回编辑 if you started in the editor. Check any changed steps and assignments. Excluding uncommitted edits and dispatching a batch still need explicit approval.
 
 **Run a template.** Open 任务中心 → 流程模板 (Task center → Workflow templates), choose a template and click 使用此流程. Describe the goal and check the suggested agents. They reuse their configured models or CLI. Creating the task freezes the plan locally. Preview each batch before approving any model requests.
 
@@ -313,9 +313,13 @@ Ready read-only roles can run together. A standalone development step has exclus
 
 ![Revisit task versions and open the original task from the library.](docs/assets/desk-library.png)
 
-**Plan a workflow offline.** Open 任务中心 → 流程模板 (Workflow templates) and choose a development or bug-fix example. Edit steps, assign simulated roles and connect prerequisites. The preview identifies parallel work and mandatory human decisions. Cycles, missing roles and unchecked exits must be fixed before saving. Use 保存副本 to keep a local copy. The editor never runs a task, sends a model request or records a real approval. [Examples and design notes](docs/product/workflow-templates.md).
+**Plan a workflow offline.** Open 任务中心 → 流程模板 (Workflow templates) and choose a development or bug-fix example. Select 编辑 to change steps, assign simulated roles and connect prerequisites. The preview identifies parallel work and mandatory human decisions. Cycles, missing roles and unchecked exits must be fixed before saving. Use 保存副本 to keep a local copy. The editor never runs a task, sends a model request or records a real approval. [Examples and design notes](docs/product/workflow-templates.md).
 
-![The offline template editor with parallel review and a manual checkpoint.](docs/assets/desk-workflow.png)
+![Choose a workflow by its stages and roles before deciding whether to edit it.](docs/assets/desk-workflow.png)
+
+**Review the current round.** Acceptance and workflow checkpoints show the latest result for each role at each step. Expand 查看本轮经过 for earlier questions, failures, skipped dispatches and separate consultations. The task total includes earlier activity. Check your bill when amounts are unknown. Only the confirmation button records a decision. [Two questions in a small window](docs/assets/desk-review-compact.png) · [Acceptance checks](docs/product/acceptance.en.md#a27-focus)
+
+![Current results appear first in the manual confirmation dialog.](docs/assets/desk-round-results.png)
 
 **Find a task.** Search by title or the names of assigned roles. Separate terms with spaces to require every term to match the same task. For example, `导出 架构` finds an export task with an architect assigned. Matching ignores case. You can filter the results by status, and each tab shows the matching count.
 

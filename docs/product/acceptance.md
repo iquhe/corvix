@@ -4,6 +4,28 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a27-focus"></a>
+
+## 工作台入口、流程模板与本轮验收
+
+[#272](https://github.com/iquhe/corvix/issues/272) · [0187851](https://github.com/iquhe/corvix/commit/018785154e72bd42f9c2aae1898d8996395fc9e7) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53142263078)
+
+1. 以 1280 × 810 和 720 × 520 分别核对首次使用、已配置、已有项目、缺少工具和连接中断。打开任意本地项目的入口从 4 个减为 2 个。已有项目旁的加号保留该项目范围。未配置时仍可进入统一设置，失联时禁止新建。
+2. 从自动化选择「缺陷修复」，进入创建表单后返回，核对选择未丢失。点击「编辑」才显示节点与依赖。编辑与预览期间不调用模型。
+3. 普通协作和工作流的验收弹窗优先显示当前轮次的正式结果。同一测试岗在不同节点分别列出。检查旧提问、执行失败、单独咨询和未派发记录，展开后仍能查到。取消不改变状态，任务版本或确认目标变化后旧确认失效。
+4. 八档窗口中，混合复验 32 组与纯提问 32 组均通过。另测 720 × 520 下两个岗位提问、两个新文件和一份已有差异。两条短问题可并排查看，Mac 上主按钮底部余量从 1 像素增加到 50 像素，Windows CI 实测也是 50 像素。长问题可滚动阅读。
+
+Mac 通过 Computer Use 实测了项目对话表单、会话和工作区、模板选用与编辑、验收历史展开和取消。两个隔离窗口的派发计数均为 0。Mac 全量回归通过 1,306 项，跳过 8 项 Windows 专属测试。Windows x64 的 7 项作业通过，Node 检查通过 176 项、跳过 8 项。客户端验证仅用合成数据和本机回环，未测试实体 Windows 设备或真实模型账单。测试开发工程师和技术架构师独立复核通过。
+
+```sh
+npm run build
+node scripts/start.cjs test/workbench.electron.cjs --focus
+node scripts/start.cjs test/workflow-labels.electron.cjs
+node scripts/start.cjs test/team-decision.electron.cjs
+node scripts/start.cjs test/review-scope.electron.cjs
+node scripts/start.cjs test/inbox-focus.electron.cjs
+```
+
 <a id="a27-review"></a>
 
 ## 分组复验的收件人和文件

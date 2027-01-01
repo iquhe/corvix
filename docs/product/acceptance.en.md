@@ -4,6 +4,28 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a27-focus"></a>
+
+## Workbench actions, workflow templates and round results
+
+[#272](https://github.com/iquhe/corvix/issues/272) · [0187851](https://github.com/iquhe/corvix/commit/018785154e72bd42f9c2aae1898d8996395fc9e7) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53142263078)
+
+1. At 1280 × 810 and 720 × 520, check first use, a configured model, an existing project, a missing local tool and a disconnected scheduler. General project chat actions went from four to two. The + next to a project keeps its scope. Setup still opens shared settings. Disconnection disables creation.
+2. Choose the bug-fix template under 自动化, open its task form and return. Verify the selection stays in place. Click 编辑 to inspect nodes and dependencies. Editing and previewing make no model requests.
+3. Open the team and workflow confirmation dialogs. The latest formal results appear first, with separate entries when one tester covers two nodes. Expand earlier questions, failures, consultations and skipped dispatches. Cancel and verify the task is unchanged. A change to the task version or confirmation target invalidates the old dialog.
+4. All 32 mixed review cases and 32 question-only controls passed across eight sizes. At 720 × 520, add two questions, two new files and one tracked change. On the Mac, both short questions fit side by side. Clearance under the preview button increased from one to 50 pixels on Mac. Windows CI also measured 50 pixels. Longer questions scroll.
+
+Computer Use on macOS covered project chat, sessions, workspace, choosing and editing a template, expanding history and canceling. Neither isolated window dispatched work. On macOS, 1,306 tests passed with eight Windows-only skips. All seven Windows x64 jobs passed with 176 passing Node tests and 8 skips. Client checks used synthetic data and local loopback. Physical Windows hardware and live billing were outside the test. The test engineer and architect independently approved the changes.
+
+```sh
+npm run build
+node scripts/start.cjs test/workbench.electron.cjs --focus
+node scripts/start.cjs test/workflow-labels.electron.cjs
+node scripts/start.cjs test/team-decision.electron.cjs
+node scripts/start.cjs test/review-scope.electron.cjs
+node scripts/start.cjs test/inbox-focus.electron.cjs
+```
+
 <a id="a27-review"></a>
 
 ## Recipients and files for each review group
