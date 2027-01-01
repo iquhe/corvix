@@ -291,6 +291,10 @@ When answering a question in a standard task or [a workflow batch](docs/assets/d
 
 **Return from the inbox.** Open an item by role, round and version. Reading leaves the item pending. Select [返回原对话](docs/assets/desk-inbox-focus.png) to resume at your reading position with your draft intact in the same window. [A20 first-stage verification](docs/product/acceptance.en.md#a20-plan-inbox)
 
+**Check handoffs across projects.** Open 收件箱 → 待我处理. Use the project number to distinguish matching names and the short task ID for matching titles. Choose 待交回 to review a reply, select what to return and preview it. If you see 交接结果未知, check the outcome and bill first. Opening or closing the panel never retries a request. A task with two actions counts once and keeps both links. [Project view](docs/assets/desk-handoff-projects.png) · [Verification](docs/product/acceptance.en.md#a28-inbox)
+
+![Two handoffs with matching titles and project names, distinguished by short task IDs](docs/assets/desk-handoff-inbox.png)
+
 **Review a delivery and request changes**
 
 Open 核对交付 in a collaboration chat or the task center. Check the current round, version, formal results and original dispatch text. Pick a file and use 加入意见 beside a changed section, a criterion or a review result. Continue editing in the task center in the same window.

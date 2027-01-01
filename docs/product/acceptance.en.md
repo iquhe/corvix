@@ -4,6 +4,29 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a28-inbox"></a>
+
+## Cross-project handoff reminders and navigation
+
+[cfe57a5](https://github.com/iquhe/corvix/commit/cfe57a50d978cbf8fee183517fae0d27c2978839) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53161038004)
+
+1. Give two conversations the same title in two projects with matching names. Return a reply to the first handoff and simulate HTTP 503 for the other. Restart the scheduler. The [Pending items](../assets/desk-handoff-inbox.png) view shows both. All three views agree on project numbers. Matching titles also have short task IDs. Returned, archived and stale replies leave the list. Child tasks do not inflate counts.
+2. In the [project view](../assets/desk-handoff-projects.png), a reply awaiting return counts as pending and an unknown outcome counts as an exception. A pending approval takes priority. Running and failed team tasks retain both task and handoff links. Ordinary team tasks with unique titles keep their compact labels. Approvals for ordinary chats stay in the original chat.
+3. On macOS, Computer Use entered a draft in the second project and opened the first reply. Nothing was selected and preview was disabled. Returning restored the draft. Opening the exception count led to the second project and a prompt to verify the outcome and bill. Both items remained pending. Restart and navigation generated zero additional business requests.
+4. Offline regression checks cover 1280 × 810 and 720 × 520 windows, duplicate clicks, workspace changes during selection, version mismatches and lost connections. Both selection and opening must match the source task. The client used synthetic projects and a loopback service.
+
+The [initial run](https://github.com/iquhe/corvix/actions/runs/53156125424) timed out during installer checks and passed a single-job retry. Architecture review found missing task links and indistinguishable projects. The [first fix](https://github.com/iquhe/corvix/actions/runs/53160544396) exposed a regression in ordinary task labels. The final version preserves the original assertion and adds regression coverage for all three cases.
+
+The macOS regression suite passed 1,317 tests and skipped eight Windows-only tests. All seven Windows x64 CI jobs passed on the final commit. On Windows, 185 Node tests passed and eight were skipped. The test engineer and architect independently verified the fixes. Physical Windows devices and live model collaboration remain outside this check.
+
+```sh
+npm run build
+node --test test/handoff-inbox.test.mjs test/handoff.test.mjs test/project-overview.test.mjs
+node scripts/start.cjs test/handoff-inbox.electron.cjs
+node scripts/start.cjs test/project-overview.electron.cjs
+node scripts/start.cjs test/palette-search.electron.cjs --projects
+```
+
 <a id="a27-drafts"></a>
 
 ## Handoff drafts and closing a window

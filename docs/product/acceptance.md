@@ -4,6 +4,29 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a28-inbox"></a>
+
+## 跨项目交接提醒和原任务定位
+
+[cfe57a5](https://github.com/iquhe/corvix/commit/cfe57a50d978cbf8fee183517fae0d27c2978839) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53161038004)
+
+1. 在两个同名项目中建立同名对话。一个收到交接答复，另一个模拟 HTTP 503。重开调度器后，[待我处理](../assets/desk-handoff-inbox.png) 显示两条提醒。三个视图的项目编号一致，同名任务还有独立短码。已交回、已归档或交回内容已过期的记录不再提醒。协作子任务不会重复计算。
+2. 在[项目视图](../assets/desk-handoff-projects.png)中，待交回计入「待处理」，交接结果未知计入「异常」。同一任务若还需批准，优先计入「待处理」。执行中或失败的协作任务仍有独立的任务与交接入口。普通协作任务标题唯一时不额外显示项目名。普通项目对话的执行审批仍在原会话处理。
+3. macOS 上用 Computer Use 在第二个项目输入草稿，打开第一个项目的交接。确认勾选数为 0，预览禁用。关闭并返回原对话，核对草稿。再从异常数量打开第二个项目，核对先查结果与账单的提示。两次查看后仍有两条待办，重开和导航新增业务请求 0。
+4. 离线回归覆盖 1280 × 810 和 720 × 520 窗口、重复点击、选择期间工作树变化、版本不匹配和失联。只在选择和打开回执与原任务相符时显示交接内容。使用合成项目和本机回环，未调用真实业务模型。
+
+[首版验证](https://github.com/iquhe/corvix/actions/runs/53156125424) 的安装器步骤曾超时，单独重跑通过。首轮架构复核发现协作入口丢失、同名项目难以区分。[第一次修复](https://github.com/iquhe/corvix/actions/runs/53160544396) 又触发了普通协作标签的回归检查。最终版本保留原有断言并为三个问题增加测试。
+
+macOS 全量回归通过 1,317 项，跳过 8 项 Windows 专属测试。Windows x64 CI 最终 7 项作业通过。Node 测试通过 185 项，跳过 8 项。测试开发工程师和技术架构师独立复验通过。未覆盖实体 Windows 设备或真实模型协作。
+
+```sh
+npm run build
+node --test test/handoff-inbox.test.mjs test/handoff.test.mjs test/project-overview.test.mjs
+node scripts/start.cjs test/handoff-inbox.electron.cjs
+node scripts/start.cjs test/project-overview.electron.cjs
+node scripts/start.cjs test/palette-search.electron.cjs --projects
+```
+
 <a id="a27-drafts"></a>
 
 ## 交接草稿和退出保护
