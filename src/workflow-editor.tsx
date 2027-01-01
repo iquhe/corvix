@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowDown, Check, ChevronRight, Copy, Eye, GitFork, ListChecks, LockKeyhole, Plus, Trash2, UserCheck } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Check, ChevronRight, Copy, Eye, GitFork, ListChecks, LockKeyhole, Pencil, Plus, Trash2, UserCheck } from 'lucide-react'
 import { Modal } from './views'
 import type { Role, Workflow, WorkflowNode } from './workflow-plan'
 import { analyzeDraft, blank, examples, insert, kindNames, labelLimit, readLibrary, roleNames, unused, updateLibrary, withoutNode } from './workflow-library'
@@ -8,7 +8,7 @@ import './workflow.css'
 
 // 只在当前窗口、当前这次模板编辑中保留。补岗回来仍基于原模板库快照校验保存冲突。
 export type TemplateSession = {
-  editor?: { library: ReturnType<typeof readLibrary>; source: Workflow | null; draft: Workflow; id: string }
+  editor?: { library: ReturnType<typeof readLibrary>; source: Workflow | null; draft: Workflow; id: string; editing: boolean }
   form?: PlanDraft
   previous?: Workflow
 }
@@ -128,7 +128,7 @@ function Preview({ draft, levels }: { draft: Workflow; levels: string[][] }) {
   const node = (id: string) => draft.nodes.find((n) => n.id === id)!
   return <div className="wf-preview">
     <h3>{draft.name}</h3>
-    <p>按最早可开始的阶段分组。每个节点只等待列出的前置项，并行分工须等所有岗位完成。</p>
+    <p>{levels.length} 个阶段 · {new Set(draft.nodes.flatMap(n => n.roles)).size} 个岗位 · 完成前置步骤后开始下一项</p>
     {levels.map((ids, i) => <div className="wf-stage" key={i}>
       <b>{number(i)}{ids.length > 1 && <small>可并行</small>}</b>
       <div>{ids.map((id) => {
@@ -147,11 +147,12 @@ type Confirmation = { title: string; text: string; button: string; run: () => vo
 
 export function WorkflowEditor({ close, setup, busy, blocked, onBack, session = {} }: {
   session?: TemplateSession
-  close: () => void; busy?: boolean; blocked?: boolean; onBack?: () => void; setup?: (draft: Workflow, back: () => void, suspend: () => NonNullable<TemplateSession['editor']>) => ReactNode
+  close: () => void; busy?: boolean; blocked?: boolean; onBack?: () => void; setup?: (draft: Workflow, back: () => void, suspend: () => NonNullable<TemplateSession['editor']>, backLabel: string) => ReactNode
 }) {
   const [saved] = useState(() => session.editor)
   useEffect(() => { session.editor = undefined }, [session])
   const [configuring, configure] = useState(!!saved)
+  const [editing, edit] = useState(saved?.editing ?? !setup)
   const [library, setLibrary] = useState(() => saved?.library ?? readLibrary())
   const [source, setSource] = useState<Workflow | null>(saved ? saved.source : examples[0])
   const [draft, setDraft] = useState(saved?.draft ?? examples[0])
@@ -174,6 +175,7 @@ export function WorkflowEditor({ close, setup, busy, blocked, onBack, session = 
       session.form = undefined
       session.previous = undefined
     }
+    if (fresh) edit(true)
     setSource(fresh ? null : next)
     setDraft(next)
     select(next.nodes[0].id)
@@ -226,7 +228,7 @@ export function WorkflowEditor({ close, setup, busy, blocked, onBack, session = 
       configure(false)
       onBack?.()
     }
-    return <Modal title="用模板创建任务" close={back}><div className="wf-setup">{setup(draft, back, () => ({ source, draft, id, library }))}</div></Modal>
+    return <Modal title="用模板创建任务" close={back}><div className="wf-setup">{setup(draft, back, () => ({ source, draft, id, library, editing }), editing ? '返回编辑' : '返回模板')}</div></Modal>
   }
   if (confirm) return <Modal title={confirm.title} close={() => ask(undefined)}>
     <p>{confirm.text}</p><div className="actions"><button onClick={() => ask(undefined)}>取消</button>
@@ -241,11 +243,12 @@ export function WorkflowEditor({ close, setup, busy, blocked, onBack, session = 
       <button className="primary" disabled={!copy.trim() || copy.length > labelLimit} onClick={() => write(null, { ...draft, name: copy.trim() })}>确认保存副本</button></div>
   </Modal>
   return <Modal title="流程模板" close={() => preview ? show(false) : leave(close)}>
-    <div className="wf">
+    <div className={editing ? 'wf' : 'wf wf-choose'}>
       <div className="wf-top">
         <small><LockKeyhole />编辑和预览仅在本机，不调用模型</small>
         <div className="row">
-        {preview ? <button onClick={() => show(false)}>返回编辑</button> : <>
+        {!editing ? <button className="wf-edit" onClick={() => edit(true)}><Pencil />编辑</button>
+          : preview ? <button onClick={() => show(false)}>返回编辑</button> : <>
           <button disabled={!editable} onClick={() => { warn(''); setCopy(unused(draft.name, library.items, true)) }}><Copy />保存副本</button>
           {!builtIn && <button disabled={!editable || !dirty} onClick={() => write(source?.name ?? null, { ...draft, name: draft.name.trim() })}><Check />保存模板</button>}
           <button disabled={!valid} onClick={() => show(true)}><Eye />预览计划</button></>}
@@ -260,6 +263,7 @@ export function WorkflowEditor({ close, setup, busy, blocked, onBack, session = 
           <small>我的模板 · {library.items.length}</small>{library.items.map(titleButton)}
           {!library.items.length && <p>保存副本后，可在此重复使用。</p>}
         </div>
+        {!editing ? <Preview key={draft.name} draft={draft} levels={analysis.levels} /> : <>
         <div className="wf-main">
           <div className="wf-bar">
             {builtIn ? <h3>{draft.name}</h3> : <input type="text" {...lengthHint(draft.name)} aria-label="模板名称" value={draft.name}
@@ -279,6 +283,7 @@ export function WorkflowEditor({ close, setup, busy, blocked, onBack, session = 
         </div>
         <Inspector {...{ nodes, current, select, remove: removeNode }} change={(delta) =>
           update({ ...draft, nodes: nodes.map((n) => n === current ? { ...n, ...delta } : n) })} />
+        </>}
       </div>}
     </div>
   </Modal>

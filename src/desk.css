@@ -147,9 +147,11 @@
 .desk-compose .primary { border-radius: 50%; width: 34px; height: 34px; padding: 0 }
 .desk-compose .primary:disabled { opacity: .7 }
 .desk-compose .row svg { width: 18px; height: 18px }
-.desk-examples { flex-wrap: wrap; justify-content: center; margin: 45px 0 28px }
+.shell .desk-compose .desk-project { margin-right: 6px; font-size: 13px; background: var(--card); padding-inline: 10px }
+.shell .desk-compose .desk-project:hover:enabled { background: var(--wash); color: var(--pick-text) }
+.desk-examples { flex-wrap: wrap; justify-content: center; margin: 24px 0 8px }
 .desk-examples button { font-size: 13px; min-height: 33px }
-.desk-home > small { color: var(--cx-text-muted); font-size: 12px; margin: 58px 0 auto }
+.desk-home > small { color: var(--cx-text-muted); font-size: 12px; margin: 24px 0 auto }
 .desk-home.recent > small { margin: 12px 0 0 }
 .desk-home.recent textarea { height: 66px; font-size: var(--reading-size) }
 .desk-feed { flex: 1; width: 100%; padding: 25px 0 35px; color: var(--cx-text-primary) }
@@ -550,6 +552,14 @@
   .shell .answer-focus .tc-next > .row > small { max-width: 100% }
 }
 @media (max-width: 780px) and (max-height: 680px) {
+  /* 单个任务的标题已在操作区展示，紧凑窗口不再重复占用一行。 */
+  .shell .tc:has(.answer-focus) .ac-list:has(> .tc-item[aria-current]:only-child) { display: none }
+  .answer-focus .reply-questions:has(> div:nth-child(2):last-child) {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 12px;
+  }
+  .answer-focus .reply-questions > div:nth-child(2):last-child {
+    margin: 0; padding: 0 0 0 12px; border-top: 0; border-left: var(--line);
+  }
   .shell .tc:has(.answer-focus) .ac-list { padding: 4px 8px }
   .shell .tc:has(.answer-focus) .tc-item { padding: 5px 8px }
   .shell .tc:has(.answer-focus) .tc-item > b { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin: 0 }

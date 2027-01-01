@@ -593,10 +593,8 @@ function App() {
         {workspace && m ? panel : !m ? (
           <div className="empty">
             <img src={logo} alt="" />
-            <h2>打开一个本地项目，开始工作</h2>
-            <p>
-              Corvix 会在仓库里建一个独立的工作树给执行者实施，你的工作区保持原样。改完先交给另一个模型复核，再由你逐条验收。
-            </p>
+            <h2>{workspace ? '查看项目文件和变更' : '查看任务执行经过'}</h2>
+            <p>{workspace ? '选择项目，查看工作树、文件差异和交付版本。' : '选择会话，回看对话、执行记录和审批请求。'}</p>
             <div className="row">
               <button className="primary" disabled={!!failure} onClick={() => open('chat')}>
                 <MessageSquare />
@@ -607,7 +605,7 @@ function App() {
                 新建任务
               </button>
             </div>
-            <p>较大或还没想清楚的任务用“项目对话”，目标和验收条件已经清楚的小任务用“新建任务”。</p>
+            <p>会话看执行经过，工作区看文件和变更。</p>
           </div>
         ) : (
           <>

@@ -52,7 +52,7 @@ export const sections = [
   ['workspace', '工作区', FolderGit2, '查看工作树和变更'],
   ['agents', '成员', Bot, '智能体管理'],
   ['skills', 'Skills', Sparkles, '管理技能与安装来源'],
-  ['templates', '自动化', Workflow, '编辑工作流模板'],
+  ['templates', '自动化', Workflow, '选择或编辑工作流模板'],
   ['canvas', '画布', SquareDashedMousePointer, '用卡片和连线生成图片、视频'],
 ] as const
 export type Destination = typeof sections[number][0]
@@ -122,7 +122,7 @@ export function Sidebar({ hasUpdate, page, opened, tasks, agents, chosen, state,
           })}
           {!people.length && <button className="quiet desk-add" onClick={() => visit('agents')}><Plus />添加智能体</button>}
         </>}
-        {!groups.length && (!chat || query && !people.length && !matches('Corvix 助手')) && <p className="muted middle">{query ? '没有匹配的结果' : '还没有项目会话'}</p>}
+        {!groups.length && (!chat || query && !people.length && !matches('Corvix 助手')) && <p className="muted middle">{query ? '没有匹配的结果' : area === 'workspace' ? '还没有项目文件' : '还没有执行会话'}</p>}
         {groups.map(g => <section key={g.key}>
           <div className="desk-group">
             <button className="quiet fold" aria-expanded={!folded.has(g.key) || !!query} title={g.name} onClick={() => flip(g.key)}>
@@ -144,7 +144,7 @@ export function Sidebar({ hasUpdate, page, opened, tasks, agents, chosen, state,
       </nav>
       <div className="entry">
         {back ? <button onClick={() => select(chosen.id)}><MessageSquare />{chosen.mode === 'chat' ? '返回对话' : '返回任务'}</button> :
-          <button disabled={!!failure} onClick={() => open('chat')}><MessageSquare />项目对话</button>}
+          !chat && chosen && <button disabled={!!failure} onClick={() => open('chat')}><MessageSquare />项目对话</button>}
         <button disabled={!!failure} onClick={() => open('task')}><Plus />新建任务</button>
       </div>
     </div>

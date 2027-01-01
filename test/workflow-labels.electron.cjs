@@ -100,6 +100,7 @@ async function check(theme) {
     wc.send('projection', { data: { ...data, serial: 2, agents: [dev] } })
     await frame()
     await click('流程模板')
+    await click('编辑')
     // 用户按缺岗提示离开时，编辑中的流程和建任务表单都要带回来。
     await click('插入节点')
     await click('使用此流程')

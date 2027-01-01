@@ -6,6 +6,12 @@ const path = require('node:path')
 const { setTimeout: wait } = require('node:timers/promises')
 const { app, BrowserWindow, ipcMain, session, protocol } = require('electron')
 
+const focus = process.argv.includes('--focus')
+const runner = process.argv.includes('--runner-cleanup')
+if (runner) {
+  assert.ok(focus && process.platform === 'win32' && process.env.RUNNER_ENVIRONMENT === 'github-hosted')
+  assert.match(path.basename(os.tmpdir()), /^cx-focus-[a-f0-9-]{36}$/i)
+}
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-light-'))
 for (const key of ['userData', 'sessionData', 'crashDumps']) app.setPath(key, dir)
 app.setAppLogsPath(dir)
@@ -14,7 +20,7 @@ app.commandLine.appendSwitch('use-mock-keychain')
 app.enableSandbox()
 protocol.registerSchemesAsPrivileged([{ scheme: 'corvix-media', privileges: { standard: true, secure: true } }])
 app.on('window-all-closed', () => {})
-process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+if (!runner) process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
 
 const executor = { kind: 'cli', cliId: 'codex', tool: 'codex' }
 const now = Date.now()
@@ -173,6 +179,12 @@ async function check() {
     await see('.desk-greeting')
     assert.equal(await js(() => document.documentElement.dataset.theme), 'light')
     assert.equal(await js(() => document.querySelectorAll('.desk-rail nav button').length), 9)
+    if (focus) {
+      await require('./helpers/desk-focus.cjs')({ win, js, frame, click, close, see, shot, rail, data, update, task, parent, view })
+      assert.deepEqual([...forbidden, ...plans, ...asks], [])
+      console.log('工作台首屏和验收历史通过', process.platform, '派发 0')
+      return
+    }
     await shot('start')
     await js(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', metaKey: true })))
     await frame()
@@ -320,8 +332,10 @@ async function check() {
     assert.equal(await js(() => !!document.querySelector('.tc-notice')), false, '不补弹已在任务中心看过的消息')
     await shot('agents')
     await rail('templates')
-    await see('.wf-node')
+    await see('.wf-choose .wf-stage')
     await shot('workflow')
+    await click('.wf-edit')
+    await see('.wf-node')
     await close()
     await rail('library')
     await see('.desk-record')
@@ -628,7 +642,7 @@ async function check() {
     if (!wc.isDestroyed()) await shot('failure')
     throw e
   } finally {
-    win.destroy()
+    if (!win.isDestroyed()) win.destroy()
     // 等这个测试档的存储操作结束再退出，避免 Chromium 在清理之后重建会话目录。
     const storage = session.defaultSession.storagePath
     assert.ok(storage && fs.realpathSync(storage) === fs.realpathSync(dir), '工作台测试会话目录不匹配')

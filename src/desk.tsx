@@ -1,6 +1,6 @@
 import { modKey, windows } from './platform'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, ArrowUpRight, ChartNoAxesColumn, ChevronRight, CircleCheck, CodeXml, FileCheck2, Files, FolderGit2, FolderSearch, GitBranch, Inbox, ListChecks, Monitor, PanelLeft, PanelRight, PlusCircle, Search, ShieldCheck, Sparkles, SquareTerminal, Users, X } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChartNoAxesColumn, ChevronRight, CircleCheck, CodeXml, FileCheck2, Files, FolderGit2, FolderSearch, GitBranch, Inbox, ListChecks, Monitor, PanelLeft, PanelRight, Search, ShieldCheck, Sparkles, SquareTerminal, Users, X } from 'lucide-react'
 import type { Data, Skill, Task, Turn } from './model'
 import type { Pane } from './panes'
 import { sections, when, type Destination } from './sidebar'
@@ -167,7 +167,7 @@ export function Assistant({ queue, team, value, change, plan, open, visit, block
           <button className="primary end" onClick={() => team(task.id)}>{current.stage === 'accept' ? '核对交付' : '查看任务'}<ArrowUpRight /></button></div>
       </div>
     </div> : <div className="desk-greeting">
-      <Avatar /><h2>今天想一起做什么？</h2><p>打开项目直接对话，或写下需求，先在本机预览协作计划。</p>
+      <Avatar /><h2>今天想一起做什么？</h2><p>写下需求预览协作计划，或直接打开项目对话。</p>
       {setup && <div className="first-use">
         <small>{setup.hint}</small>
         <button className="link" disabled={blocked} onClick={setup.service}>连接模型服务</button>
@@ -184,7 +184,7 @@ export function Assistant({ queue, team, value, change, plan, open, visit, block
           }
         }} />
       <div className="row">
-        <button className="quiet" aria-label="项目对话" title="项目对话" disabled={blocked} onClick={() => open('chat')}><PlusCircle /></button>
+        <button className="desk-project" aria-label="项目对话" disabled={blocked} onClick={() => open('chat')}><FolderSearch />项目对话</button>
         <button className="quiet" title="选择智能体" onClick={() => visit('agents')}><Users /></button>
         <button className="quiet" title="查看 Skills" onClick={() => visit('skills')}><Sparkles /></button>
         <span className="muted">本机规划</span>
@@ -194,7 +194,6 @@ export function Assistant({ queue, team, value, change, plan, open, visit, block
     {tooLong && <p role="alert">协作需求最多 2000 字，请缩短后预览。</p>}
     {!task && <div className="desk-examples">
       <button disabled={blocked} onClick={() => { if (!value) change('请实现以下需求，并安排测试和架构复验。\n'); input.current?.focus() }}><CodeXml />开始研发任务</button>
-      <button disabled={blocked} onClick={() => open('chat')}><FolderSearch />项目对话</button>
       <button disabled={blocked} onClick={() => { if (!value) change('只读复核当前变更，检查回归风险。'); input.current?.focus() }}><FileCheck2 />复核一组变更</button>
     </div>}
     <small><ShieldCheck />先核对岗位、材料与权限，确认后再派发。</small>

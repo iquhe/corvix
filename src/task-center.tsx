@@ -4,7 +4,7 @@ import type { AgentProfile, Command, Data, Job, Preparation, Task, TeamView } fr
 import { money, tokens, totalMoney } from './usage'
 import { Modal } from './views'
 import { clearDeliveryDraft, Delivery } from './delivery'
-import { TeamDecision } from './team-decision'
+import { RoundResult, TeamDecision } from './team-decision'
 import { HandoffButton } from './handoff'
 import { ParallelPage } from './parallel'
 import { WorkflowEditor, type TemplateSession } from './workflow-editor'
@@ -233,8 +233,8 @@ export function TaskCenter({ inboxTask, launch, consumed, goalCreated, drafts, c
         list={list} cancel={cancelQuick} {...creation}
         unavailable={unavailable} agents={dev => agents({ mode: 'quick', source, goal: initialGoal }, dev)} notice={creationNotice} create={createQuick} /></div>
     </Modal>}
-    {templates && <WorkflowEditor session={templates} close={finishTemplate} busy={busy} blocked={blocked} onBack={() => setUncertain(false)} setup={(draft, back, suspend) =>
-      <WorkflowSetup draft={draft} list={list} cancel={back} {...creation} notice={creationNotice}
+    {templates && <WorkflowEditor session={templates} close={finishTemplate} busy={busy} blocked={blocked} onBack={() => setUncertain(false)} setup={(draft, back, suspend, backLabel) =>
+      <WorkflowSetup draft={draft} list={list} cancel={back} backLabel={backLabel} {...creation} notice={creationNotice}
         saved={templates.form} changed={!!templates.previous && templates.previous !== draft}
         remember={form => { templates.form = form; templates.previous = draft }}
         unavailable={unavailable} agents={dev => agents({ mode: 'templates', resume: { ...templates, editor: suspend() } }, dev)}
@@ -629,8 +629,7 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
     {decision && <TeamDecision task={parent} view={view} off={disabled} outage={data.outage}
       title={decision === 'accept' ? '验收当前版本' : '终止任务'} label={decision === 'accept' ? '记录验收' : '确认终止'}
       close={() => decide(undefined)} confirm={({ teamRev }) => submit(decision, { teamRev }, reset)}>
-      {decision === 'accept' && turns.filter((x) => x.overruled && x.round === view.round).map((x) =>
-        <p key={x.id}>{member(x.role).title} 的返工意见没有采纳 · {x.overruled}</p>)}
+      {decision === 'accept' && <RoundResult task={parent} view={view} total={total} operation={t => ops.get(t.id)} />}
       <p>{decision === 'accept' ? '请核实岗位报告和产物。验收只记录结论，不会提交、合并或推送代码。' : '终止后不能继续派发，工作树与历史记录会保留。'}</p>
     </TeamDecision>}
   </div></div>

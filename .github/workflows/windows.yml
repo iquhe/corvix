@@ -218,6 +218,17 @@ jobs:
             if (Test-Path -LiteralPath $scratch.FullName) { throw '项目隔离测试目录未清理' }
             Write-Host '跨项目隔离临时目录已清理'
           }
+      - name: 核对工作台入口、模板选择和验收历史
+        timeout-minutes: 3
+        run: |
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ("cx-focus-" + [guid]::NewGuid()))
+          try {
+            $env:TEMP = $env:TMP = $scratch.FullName
+            node scripts/start.cjs test/workbench.electron.cjs --focus --runner-cleanup
+            if ($LASTEXITCODE) { throw "工作台首屏测试失败 $LASTEXITCODE" }
+          } finally {
+            Remove-Item -LiteralPath $scratch.FullName -Recurse -Force -ErrorAction Stop
+          }
       - name: 核对答复草稿、独立咨询与接收方隔离
         run: node --test test/reply-draft.test.mjs
       - name: 对比普通协作和工作流的答复与重试窗口

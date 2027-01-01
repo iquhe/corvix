@@ -6,7 +6,7 @@ import { until } from './harness.mjs'
 export async function mixedReview(t, flow, question = 'qa', env = {}, interrupt = false, repoFixture, withFiles = false) {
   const retry = question === 'qa' ? 'arch' : 'qa'
   const sent = []
-  const initial = (flow ? 4 : 3) + Number(withFiles)
+  const initial = (flow ? 4 : 3) + Number(!!withFiles)
   const ctx = await openChat(t, body => {
     const role = body.messages[0].content.split('职责为').at(-1).trim()
     const again = sent.some(r => r.role === role)
@@ -15,9 +15,11 @@ export async function mixedReview(t, flow, question = 'qa', env = {}, interrupt 
       summary:'追加一行订单和示例说明', files:[
         {path:'orders.csv',action:'modify',content:'id,qty\nA001,1\nB002,2\n'},
         {path:'export.md',action:'create',content:'only-for-reply-270'},
+        ...(withFiles==='multiple' ? [{path:'notes.md',action:'create',content:'second-file'}] : []),
       ],
     })
     if (role === 'dev') return {content:'已保留订单行序。\n[交付]'}
+    if (withFiles==='multiple' && role==='analyst' && !again) return {content:'是否保留重复行？\n[提问]'}
     if (role === question && !again) return {content:'空备注应显示什么？\n[提问]'}
     if (role === retry && !again) return interrupt ? new Promise(()=>{}) : {status:503,text:'模拟收件人暂不可用'}
     return {content:'核对通过。\n[通过]'}

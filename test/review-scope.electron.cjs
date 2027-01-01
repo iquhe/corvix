@@ -21,7 +21,7 @@ app.enableSandbox()
 app.on('window-all-closed',()=>{})
 if(!runner)process.once('exit',()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5}))
 
-async function check(flow){
+async function check(flow,multiple=false){
   const { mixedReview }=await import('./helpers/review-scope.mjs')
   const { makeRepo }=await import('./helpers/harness.mjs')
   const clean=[], unexpected=[]
@@ -31,7 +31,7 @@ async function check(flow){
   try {
     const { w,team,sent,initial:count }=await mixedReview({after:f=>clean.unshift(f)},flow,'qa',{
       ELECTRON_RUN_AS_NODE:'1', CORVIX_CLAUDE_PATH:path.join(dir,'missing.exe'),
-    },false,sample,true)
+    },false,sample,multiple?'multiple':true)
     win=new BrowserWindow({width:1360,height:900,useContentSize:true,show:false,titleBarStyle:'hiddenInset',
       webPreferences:{preload:path.resolve(__dirname,'../runtime/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
     const wc=win.webContents
@@ -65,12 +65,34 @@ async function check(flow){
     await see(()=>document.querySelectorAll('.review-choices button').length===2)
     const initial=await js(()=>document.querySelector('.tc-next').innerText)
     assert.match(initial,/待答复/)
-    if(flow)assert.match(initial,/需求分析师.*已通过，不重发/)
+    if(flow)assert.match(initial,multiple?/需求分析师.*待答复/:/需求分析师.*已通过，不重发/)
     assert.match(initial,/重试.*技术架构师/)
     if(manual){
       win.showInactive()
       console.log('拆分复验演示就绪',process.pid,flow?'工作流':'普通协作')
       await new Promise(resolve=>win.once('closed',resolve))
+    }else if(multiple){
+      win.setContentSize(720,520)
+      await see(()=>innerWidth===720 && innerHeight===520)
+      await click('.review-choices button','答复')
+      await see(()=>document.querySelectorAll('.reply-questions button').length===2)
+      const bottom=await js(()=>{
+        const root=document.querySelector('.tc-next')
+        const nodes=[root.querySelector('.tc-review-files > button'),...root.querySelectorAll('.reply-questions p'),
+          root.querySelector('textarea'),root.querySelector('button.primary')]
+        if(nodes.length!==5 || !nodes[0].textContent.includes('全选新增文件'))throw Error('未显示两条问题和新增文件选择')
+        return nodes.map(el=>{
+          const r=el.getBoundingClientRect()
+          if(!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('首屏元素被遮挡')
+          return Math.ceil(r.bottom)
+        })
+      })
+      assert.ok(bottom.every(b=>b<=508),'预览按钮下方至少留出 12 像素')
+      console.log('双提问和双新增文件，720 × 520 首屏底部余量',520-Math.max(...bottom))
+      if(process.env.CX_SHOTS){
+        await wait(250)
+        fs.writeFileSync(path.join(process.env.CX_SHOTS,'desk-review-compact-multiple.png'),(await wc.capturePage()).toPNG())
+      }
     }else{
       const answer='空备注保留为空，不补短横线。'
       const retry='重新核对字段类型。'
@@ -192,7 +214,7 @@ app.whenReady().then(async()=>{
   session.defaultSession.webRequest.onBeforeRequest((r,cb)=>cb({cancel:!/^(file|data):/.test(r.url)}))
   ipcMain.handle('account',()=>({}))
   if(manual)await check(process.argv.includes('--flow'))
-  else {await check(false);await check(true)}
+  else {await check(false);await check(true);await check(true,true)}
   clearTimeout(timer)
   app.quit()
 }).catch(e=>{console.error(e);app.exit(1)})

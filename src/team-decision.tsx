@@ -1,6 +1,39 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Task, TeamView } from './model'
+import type { Op, Task, TeamView, Turn } from './model'
+import { money, type Money } from './usage'
 import { Modal } from './views'
+
+// 只改变阅读顺序。相同岗位在不同节点的结果不能合并，咨询和未派发记录不能覆盖正式结论。
+export function RoundResult({ task, view, total, operation, nodeName }: {
+  task: Task; view: TeamView; total: Money | null
+  operation: (turn: Turn) => Op | undefined; nodeName?: (id: string) => string
+}) {
+  const turns = view.turns.filter(t => t.round === view.round)
+  const latest = new Map<string, Turn>()
+  for (const t of turns) {
+    if (t.kind !== 'ask' && !t.skipped) latest.set(JSON.stringify([t.node, t.role]), t)
+  }
+  const history = turns.filter(t => latest.get(JSON.stringify([t.node, t.role])) !== t)
+  const row = (t: Turn) => {
+    const member = task.team!.people.find(p => p.role === t.role)
+    const price = money(operation(t)?.usage)
+    const result = t.skipped ? '未派发' : t.phase === '正常退出' && t.verdict ? t.verdict : t.phase
+    return <div className="round-row" key={t.id}>
+      <div className="row">
+        <b>{t.node && nodeName && nodeName(t.node) + ' · '}{member?.title ?? t.role}</b>
+        <span>{t.kind === 'ask' && '咨询 · '}{result}{t.overruled && ' · 未采纳'}</span>
+        {!t.skipped && <small className="end" title={price?.title}>{price?.text ?? '金额未知'}</small>}
+      </div>
+      {t.summary && <p className="tc-copy">{t.summary}</p>}
+      {t.overruled && <p className="conflict">未采纳原因 · {t.overruled}</p>}
+    </div>
+  }
+  return <section className="tc-consent round-result" aria-label="本轮结论">
+    <div className="row"><b>本轮结论</b><small className="end" title={total?.title}>任务累计 · {total?.text ?? '暂无费用记录'}</small></div>
+    {Array.from(latest.values(), row)}
+    {history.length > 0 && <details><summary>查看本轮经过 · {history.length} 条</summary>{history.map(row)}</details>}
+  </section>
+}
 
 type Props = {
   task: Task

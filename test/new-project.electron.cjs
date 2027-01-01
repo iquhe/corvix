@@ -74,7 +74,7 @@ async function check(theme, item, stage) {
     ipcMain.on('command', command)
     await win.loadFile(path.resolve(__dirname, '../dist/index.html'))
     if (small) await click('.mobile')
-    await click(chat ? '.sidebar .entry button:first-child' : '.sidebar .entry button:last-child')
+    await click(chat ? '.sidebar [aria-label=新建项目对话]' : '.sidebar .entry button:last-child')
     await until(() => run(() => !!document.querySelector('dialog[open] input')))
     await input('dialog .row input', repo)
     await click('dialog .row input + button')

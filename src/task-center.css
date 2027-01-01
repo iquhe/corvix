@@ -55,6 +55,19 @@
 .tc-consent > div { padding-block: 14px; border-top: var(--line); }
 .tc-consent small { display: block; margin-top: 5px; }
 .tc-consent strong { display: block; margin-top: 6px; }
+.tc .round-result { max-height: min(54vh, 510px); }
+.tc .round-result > .row { border-top: 0; padding: 0 0 8px; }
+.round-result .row { flex-wrap: wrap; gap: 4px 10px; }
+.round-result .row small { margin-top: 0; }
+.tc .round-row { border-top: var(--line); padding-block: 10px; }
+.round-row span { font-size: 13px; color: var(--pick-text); }
+.round-row p { margin: 4px 0 0; }
+.round-result details { border-top: var(--line); }
+.round-result summary { color: var(--pick-text); }
+@media (max-height: 620px) {
+  .tc .round-result { max-height: 42vh; margin-block: 8px; }
+  .tc .round-row { padding-block: 6px; }
+}
 .tc-prep-pick .row { gap: 10px 18px; }
 .tc-prep-pick label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .tc-prep-pick small, .tc-prep small { display: block; line-height: 1.6; }

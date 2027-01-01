@@ -8,7 +8,7 @@ import { Diagram, labelOf } from './workflow-editor'
 import { money, tokens, totalMoney } from './usage'
 import { Modal } from './views'
 import { Delivery } from './delivery'
-import { TeamDecision } from './team-decision'
+import { RoundResult, TeamDecision } from './team-decision'
 import { when } from './sidebar'
 import { partialReply } from './reply-draft'
 import { useReplyDraft, type Submit } from './use-reply-draft'
@@ -19,8 +19,8 @@ import { StaleMembers } from './stale-members'
 import { Overrules, RoundLimit } from './round-limit'
 import { quickPlans, recommend, roleOrder, suggestFlow, suggestTitle, teamLimits, usable } from './quick-task'
 
-export function WorkflowSetup({ unavailable, initialGoal = '', changed, saved, remember, assistance, draft: template, list, off, pending, create, cancel, notice, agents }: {
-  changed?: boolean; saved?: PlanDraft; remember?: (state: PlanDraft) => void; assistance?: { data: Data; send: import('./model').Command; source?: string; previous?: PlanDraft['receipt'] }
+export function WorkflowSetup({ backLabel, unavailable, initialGoal = '', changed, saved, remember, assistance, draft: template, list, off, pending, create, cancel, notice, agents }: {
+  backLabel?: string; changed?: boolean; saved?: PlanDraft; remember?: (state: PlanDraft) => void; assistance?: { data: Data; send: import('./model').Command; source?: string; previous?: PlanDraft['receipt'] }
   initialGoal?: string; draft?: Workflow; list: AgentProfile[]; off: boolean; pending: boolean; create: (fields: Record<string, unknown>) => void
   cancel: () => void; notice?: string; unavailable?: Map<string, string>; agents: (developer?: boolean) => void
 }) {
@@ -150,7 +150,7 @@ export function WorkflowSetup({ unavailable, initialGoal = '', changed, saved, r
     {lengths.message && <p className="conflict" id="team-limit" role="alert">{lengths.message}。请缩短后再创建。</p>}
     {notice && <p role="alert">{notice}</p>}
     <div className="actions"><small>{quick ? '创建仅保存计划，正式派发需另行确认' : '确认派发前不调用模型'}</small>
-      <button disabled={pending} onClick={cancel}>{quick ? '取消' : '返回编辑'}</button>
+      <button disabled={pending} onClick={cancel}>{quick ? '取消' : backLabel ?? '返回编辑'}</button>
       <button disabled={off || !ready} className="primary" onClick={submit}>{quick ? '创建并预览' : '创建工作流任务'}<ChevronRight /></button></div>
   </>
 }
@@ -308,10 +308,8 @@ export function WorkflowRun({ focus, view, tasks, data, off, notice, open, submi
       confirm={(target) => submit(dialog, { ...target, confirm: true, text: restart ? reason : '' }, reset)}>
       {restart ? <p>保留当前工作树和历史，所有节点从新一轮重新核实。旧批准不沿用，也不会自动派发。</p> :
         dialog === 'close' ? <p>停止后续步骤，保留工作树和历史记录。</p> :
-          <div className="tc-consent"><p>通过最后一个确认点将结束并验收本任务。</p>
-            {turns.filter((x) => x.round === round && !x.skipped).map((x) =>
-              <div key={x.id}><b>{name(x.node!)} · {member(x.role).title} · {x.verdict || x.phase}{x.overruled && ' · 未采纳 · ' + x.overruled}</b><p className="tc-copy">{x.summary}</p></div>)}
-          </div>}
+          <><RoundResult task={parent} view={view} total={total} operation={op} nodeName={name} />
+            <p>通过最后一个确认点将结束并验收本任务。</p></>}
     </TeamDecision>}
   </div></div>
 }
