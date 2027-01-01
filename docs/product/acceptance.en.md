@@ -4,6 +4,43 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a27-review"></a>
+
+## Recipients and files for each review group
+
+[#270](https://github.com/iquhe/corvix/issues/270) · [c8a422e](https://github.com/iquhe/corvix/commit/c8a422ec85a3271b7f89ffa05a663ea5b37a4f8c) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53136981898)
+
+On macOS, 1,306 tests passed with eight Windows-only skips. All seven Windows x64 jobs passed, including 176 passing Node tests and eight skips by platform or filter. An earlier candidate did not complete installation checks. An intermediate run timed out in ACP cleanup. Another found a stationary caret in the hidden window. The final run passed with explicit focus and key event checks. On Mac, 16 additional cases with two new files and two questions passed. At 720 × 520 the reply button cleared the bottom edge by just one pixel. [#272](https://github.com/iquhe/corvix/issues/272) tracks this layout constraint. The test engineer and architect independently approved the revised candidate.
+
+1. Open a task with a question and an interrupted review. In Reply, exclude orders.csv, select the new export.md and type an answer. Switch to Retry and check that only orders.csv is selected. A separate question in a team task hides the diff selector.
+2. Open the question in the role conversation. Return via 返回任务中心 and 查看任务 separately. Verify the group, text and both checkboxes each time. Computer Use on a Mac confirmed the workflow preview included only the test engineer and export.md. Canceling added zero requests.
+3. For team tasks and workflows, approve each group first in separate runs. Compare loopback requests with the corresponding previews, including recipient and file markers. A reviewer who already passed receives no repeat. Separate projection checks covered file reordering and version changes.
+4. On macOS, 32 mixed review cases and 32 question-only controls passed across eight window sizes from 720 × 520 to 1536 × 960. Checks included on-screen position and hit testing. Windows desktop CI also checked the 32 mixed cases.
+
+```sh
+node --test test/review-scope.test.mjs test/reply-draft.test.mjs test/ui-view.test.mjs
+node scripts/start.cjs test/review-scope.electron.cjs
+node scripts/start.cjs test/inbox-focus.electron.cjs
+```
+
+<a id="a27-picker"></a>
+
+## Choose recipients before sending a project question
+
+[#269](https://github.com/iquhe/corvix/issues/269) · [35a9ac5](https://github.com/iquhe/corvix/commit/35a9ac5cdb695dc4b711665f4cd350a6290a1691) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53134981336)
+
+On macOS, 1,305 tests passed with eight Windows-only skips. All seven Windows x64 jobs passed, including installation and uninstall checks. The Windows Node suites reported 164 passes and eight skips. An earlier Windows uninstall hit the busy-app guard and an installer rerun did not finish. A separate hidden-window check saw a stationary caret. The test now verifies document focus, the input and its selection over three left/right cycles. Installer protections and timeouts are unchanged. Both the test engineer and the architect passed the revised candidate in independent reviews.
+
+1. Write a question and click @. Press ↓ to highlight the second available agent. Move the pointer over a different row and press Return. Check that the keyboard selection wins and the question stays intact. No message, interruption or queued turn should be created.
+2. Add, replace and remove recipients. Exercise an empty search, disabled roles, focus changes and simulated IME composition. An unresolved mention requires a choice. Check regular email addresses and file names containing @.
+3. In the first selection on a Mac, Computer Use recorded one Down key and one Return. The test engineer was selected, the draft stayed intact and the interceptor saw zero business commands. A separate in-flight loopback check covered interruption and queuing. Scheduler tests verified zero sends on cancel and one isolated request per confirmed recipient.
+
+```sh
+node --test test/consult.test.mjs
+node scripts/start.cjs test/consult-picker.electron.cjs
+node scripts/start.cjs test/chat-draft.electron.cjs
+```
+
 <a id="a26-parallel"></a>
 
 ## Parallel development across two projects

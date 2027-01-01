@@ -164,11 +164,13 @@ Consecutive HTTP 429 errors show a count. Expand the notice for times, redacted 
 
 **Ask several agents in a project chat**
 
-1. Type `@` or `＠`, or click the @ button. Choose with ↑ ↓ and add with Return or Tab. Repeat for up to six recipients. Select a name to replace it, × to remove it, or press Backspace with an empty draft to remove the last recipient.
-2. Enter a shared question of up to 2,000 characters. Choose 预览咨询 to [inspect each destination, model, billing source and message](docs/assets/desk-consult-preview.png). Canceling keeps the draft and recipients. Confirmation sends one request per agent. Your provider balance or Corvix credits may be charged.
+1. Write your question, then click @ to filter agents by name or responsibility. Use ↑ ↓ to highlight an agent and Return or Tab to add them without editing your question. You can also type `@` or `＠` in the message. Add up to six recipients, click a name to replace it, or click × to remove it.
+2. Keep the shared question within 2,000 characters. Choose 预览咨询 to [inspect each destination, model, billing source and message](docs/assets/desk-consult-preview.png). Canceling keeps the draft and recipients. Confirmation sends one request per agent. Your provider balance or Corvix credits may be charged.
 3. [Read replies and usage in the original chat](docs/assets/desk-consult-replies.png). Preview and confirm a retry for a failed recipient individually. After correcting a profile or re-enabling the agent, review the updated instructions and destination before resending the original question. If delivery is uncertain, check the provider bill or credit history first. Restarting never resends or restores a previous approval.
 
-![Adding another recipient to a consultation](docs/assets/desk-consult-picker.png)
+Pressing Esc in the picker, removing the last recipient or leaving an unresolved @ never sends your message. Choose 选择岗位 to keep picking or 返回普通对话 to return to regular chat before sending. If you already have recipients, choose 保留为正文 to keep the remaining @ as text. [Acceptance checks](docs/product/acceptance.en.md#a27-picker)
+
+![Adding a second recipient while keeping the question intact](docs/assets/desk-consult-keyboard.png)
 
 Consultations use enabled text API agents assigned to this project or a private space. Each agent receives only the question and its own role instructions. Chat history, project files, Skills and replies from peers stay out of the request. For CLI execution, edits or formal review, use 协作计划 (Collaboration plan).
 
@@ -345,7 +347,9 @@ Retrying a developer run that did not deliver requires fresh approval and stays 
 
 **When one reviewer has no verdict**, open 待我处理 (Needs my attention) in a task created with 新建协作. If testing timed out and the architecture review passed, the task shows 待核实 (Verify first). Check the test conversation and the provider’s bill, or the credit ledger for a hosted model. Select 预览复验重试 (Preview retry) to verify that only the tester will run again this round. Reopening the task or cancelling the preview sends nothing. Confirming another run may incur another charge.
 
-**When one reviewer asks a question and another is interrupted**, verify the interrupted process and workspace first. In the task details choose 答复 (Reply) or 重试 (Retry). The drafts are separate. Check the recipients and potential charges before approving each group. Approving one group never dispatches the other group or a reviewer who already passed. [Team task](docs/assets/desk-review-scope-standard.png) · [Workflow](docs/assets/desk-review-scope-flow.png) · [Acceptance checks](docs/product/acceptance.en.md#a25-scope)
+**When one reviewer asks a question and another is interrupted**, check the interrupted process, workspace and any charges first. Choose 答复 (Reply) or 重试 (Retry) to see the recipients. Each group keeps its own draft and file selection. From a role conversation, either 返回任务中心 or 查看任务 returns to the same group. A separate @ question excludes review diffs.
+
+Select new files explicitly. Selections stay in the current window. Check them again after a version, round or recipient change. This controls the diffs in the message. Agents on the same project may still read the working tree. Confirming one group never dispatches the other group or a reviewer who already passed. [Team task](docs/assets/desk-review-scope-standard.png) · [Workflow](docs/assets/desk-review-scope-flow.png) · [Small window](docs/assets/desk-review-compact.png) · [Acceptance checks](docs/product/acceptance.en.md#a27-review)
 
 If all remaining reviewers asked questions, the task shows 待答复 (Reply needed). Enter your answer and preview it. All recipients in that reply group receive the same text. A separate @ consultation cannot replace a formal review.
 

@@ -4,6 +4,43 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a27-review"></a>
+
+## 分组复验的收件人和文件
+
+[#270](https://github.com/iquhe/corvix/issues/270) · [c8a422e](https://github.com/iquhe/corvix/commit/c8a422ec85a3271b7f89ffa05a663ea5b37a4f8c) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53136981898)
+
+在 Mac 上通过了 1,306 项回归测试，跳过 8 项 Windows 专属测试。Windows x64 CI 的 7 个作业通过，其中 Node 测试通过 176 项，按环境与测试范围跳过 8 项。首个候选的安装验收未完成。中间提交曾在 ACP 测试清理时等待进程退出超时，重跑还发现隐藏窗口光标未移动。补强焦点和按键断言后通过完整验证。Mac 补测 2 个新增文件和 2 个待答复岗位，16 组均通过，720 × 520 时答复按钮底部仅余 1 像素，已列入 [#272](https://github.com/iquhe/corvix/issues/272)。测试开发工程师和技术架构师独立复验通过。
+
+1. 打开一岗提问、另一岗需重试的任务。在答复组排除 orders.csv，选中新增的 export.md，填写答案。切到重试组时确认它只选中 orders.csv。普通协作里切到独立咨询时不显示差异选择。
+2. 查看提问岗原对话，分别点「返回任务中心」和「查看任务」。每次核对答复组、正文和两项勾选状态。Mac 的 Computer Use 在工作流中逐项核对，预览只有测试工程师和 export.md，取消后新增请求为 0。
+3. 普通协作与工作流各验证先答复、先重试两种批准顺序。回环收到的文本须和本次预览一致，检查文件标记和岗位，不重复派发已通过的岗位。额外投影测试检查同版重排和换版失效。
+4. Mac 从 720 × 520 到 1536 × 960 共八档窗口，混合复验 32 组与纯提问对照 32 组均通过。逐项检查首屏位置和按钮命中。Windows 桌面套件也检查混合复验 32 组。
+
+```sh
+node --test test/review-scope.test.mjs test/reply-draft.test.mjs test/ui-view.test.mjs
+node scripts/start.cjs test/review-scope.electron.cjs
+node scripts/start.cjs test/inbox-focus.electron.cjs
+```
+
+<a id="a27-picker"></a>
+
+## 项目对话选人和发送
+
+[#269](https://github.com/iquhe/corvix/issues/269) · [35a9ac5](https://github.com/iquhe/corvix/commit/35a9ac5cdb695dc4b711665f4cd350a6290a1691) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53134981336)
+
+Mac 上 1,305 项回归测试通过，跳过 8 项 Windows 专属测试。Windows x64 CI 的 7 个作业通过，Node 测试通过 164 项、跳过 8 项，安装与卸载验证通过。早期候选曾在 Windows 卸载时被占用保护拦下，重跑又遇到安装器未返回。另一次隐藏窗口测试的光标没有移动。现已在测试中明确核对文档焦点、输入框与选区，再连续检查三轮左右键。安装器的保护和超时限制保持原样。测试开发工程师和技术架构师独立复验通过。
+
+1. 在已有问题后点 @，按 ↓ 选中第二个可用岗位。鼠标经过其他行后按回车，仍应添加刚才高亮的岗位。核对原文和收件人，选人期间不发送、不插话、不排队。
+2. 再次添加、替换、移除收件人，检查无匹配、停用、切换焦点及中文输入法合成事件。未选好时，须显式选择岗位或返回普通对话。正常邮件地址和带 @ 的文件名可直接编辑。
+3. Mac 隔离窗口用 Computer Use 实测，首次按 ↓ 和回车选中测试工程师，正文不变，拦截器收到 0 条业务命令。在途回环测试另外检查了插话和下一轮。咨询调度器测试验证取消不发送，确认两岗后各收到一次独立问题。
+
+```sh
+node --test test/consult.test.mjs
+node scripts/start.cjs test/consult-picker.electron.cjs
+node scripts/start.cjs test/chat-draft.electron.cjs
+```
+
 <a id="a26-parallel"></a>
 
 ## 两个项目并行开发与定位
