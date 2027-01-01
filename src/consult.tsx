@@ -6,12 +6,16 @@ import { drafts, recipients, sending, type Recipient } from './chat-drafts'
 import { askProgress, ProgressLine } from './role-progress'
 import { Modal } from './views'
 
-export function mentionAt(text: string, caret: number) {
-  // 电子邮件地址和文件名中的 @ 仍是普通文字。兼容中文键盘的全角输入。
-  const match = /(^|[\s，。！？、：])[@＠]([^\s@＠]*)$/.exec(text.slice(0, caret))
-  return match ? { from: match.index + match[1].length, to: caret, query: match[2] } : null
+// 支持中文紧贴 @。排除常见的邮箱、文件名、包路径，避免把它们变成收件人。
+const token = /(?:^|(?<=[\s，。！？、：；\p{Script=Han}]))[@＠]([^\s@＠，。！？、：；,;!?]*)/gu
+function mentionTokens(text: string) {
+  return Array.from(text.matchAll(token), m => ({ from:m.index!, to:m.index! + m[0].length, query:m[1] }))
+    .filter(t => !/[./\\]/.test(t.query))
 }
-type Target = NonNullable<ReturnType<typeof mentionAt>> & { replace?: string }
+export function mentionAt(text: string, caret: number) {
+  return mentionTokens(text).find(t => t.to === caret) ?? null
+}
+type Target = NonNullable<ReturnType<typeof mentionAt>> & { replace?: string; picker?: boolean }
 
 export function choices(agents: AgentProfile[], project?: string) {
   const names = new Set<string>()
@@ -34,10 +38,15 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   const [target, show] = useState<Target | null>(null)
   const [at, move] = useState(0)
   const [, redraw] = useState(0)
+  const composing = useRef(false)
+  const current = drafts.get(task)
+  const [literal, markLiteral] = useState<typeof current>()
+  const plain = !!current && literal === current
+  const pending = !plain && !m.t.chat?.agent && mentionTokens(draft)[0]
   const list = choices(agents, m.t.repo.source)
   const invalid = picks.some(p => !list.some(x => x.a.id === p.id && x.a.rev === p.rev && !x.reason))
   const options = !target || disabled ? [] : list
-    .filter(({ a }) => (a.name + ' ' + a.description).toLowerCase().includes(target.query.toLowerCase()))
+    .filter(({ a }) => (a.name + ' ' + (a.description ?? '')).toLowerCase().includes(target.query.toLowerCase()))
     .map(({ a, reason }) => ({ a, reason: reason || (picks.some(p => p.id === a.id) ? '已选' :
       picks.length >= 6 && !target.replace ? '已选 6 人' : '') }))
     .sort((a,b) => Number(!!a.reason) - Number(!!b.reason))
@@ -47,10 +56,15 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   const active = open && available ? 'person-' + selected : undefined
   useEffect(() => { if (active) document.getElementById(active)?.scrollIntoView({ block: 'nearest' }) }, [active])
   const reset = (edit: Target | null) => { show(edit); move(0) }
-  const follow = (el: HTMLTextAreaElement) => reset(!disabled && el.selectionEnd === el.selectionStart ? mentionAt(el.value, el.selectionStart) : null)
+  const follow = (el: HTMLTextAreaElement) => {
+    // 原生方向键可能伴随选区事件。相同的光标和文字不能清空菜单或重置高亮。
+    if (target?.picker || composing.current) return
+    const next = !disabled && el.selectionEnd === el.selectionStart && !(plain && el.value === draft)
+      ? mentionAt(el.value, el.selectionStart) : null
+    if (next?.from !== target?.from || next?.query !== target?.query) reset(next)
+  }
   const update = (next: Recipient[]) => {
-    if (next.length) recipients.set(task, next)
-    else recipients.delete(task)
+    recipients.set(task, next)
     redraw(n => n + 1)
     reset(null)
     box.current?.focus()
@@ -61,33 +75,49 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   const display = (replace?: string) => {
     const el = box.current
     if (!el || disabled) return
-    el.focus()
-    reset({ from: el.selectionStart, to: el.selectionStart, query: '', replace })
+    // 空名单表示用户已经进入选人流程。即使失焦、切页或移除最后一人，也不会悄悄变成普通发送。
+    if (!picks.length) recipients.set(task, [])
+    // 过滤框独立于正文。粘贴的长句不能因选岗被当成整个名称删除。
+    const from = !replace && pending ? pending.from : el.selectionStart
+    reset({ from, to: from, query: '', picker: true, replace })
   }
   const add = (i: number) => {
     if (!target || !options[i] || options[i].reason) return
     const { id, name, rev } = options[i].a
     const p = { id, name, rev }
-    if (target.from !== target.to) setDraft(draft.slice(0, target.from) + draft.slice(target.to))
+    let end = target.to
+    if (target.picker && !target.replace && pending && target.from === pending.from) {
+      const typed = pending.query.toLowerCase()
+      if (name.toLowerCase().startsWith(typed)) end = pending.to
+      else if (typed.startsWith(name.toLowerCase())) end = pending.from + 1 + name.length
+    }
+    if (target.from !== end) setDraft(draft.slice(0, target.from) + draft.slice(end))
     update(target.replace ? picks.map(old => old.id === target.replace ? p : old) : [...picks, p])
     requestAnimationFrame(() => box.current?.setSelectionRange(target.from, target.from))
   }
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || composing.current) return true
     if (open) {
-      if (e.key === 'Escape') reset(null)
+      if (e.key === 'Escape') { reset(null); box.current?.focus() }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         if (available) move((selected + (e.key === 'ArrowDown' ? 1 : available - 1)) % available)
-      } else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && available)) add(selected)
-      else return false
-    } else if (e.key === 'Backspace' && !draft && picks.length) remove(picks[picks.length - 1].id)
+      } else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && available)) {
+        if (!e.repeat) add(selected)
+      } else return false
+    } else if (e.key === 'Backspace' && !draft && picks.length && !disabled) remove(picks[picks.length - 1].id)
     else return false
     e.preventDefault()
     return true
   }
-  const menu = open && <div className="skill-menu person-menu" onMouseDown={e => e.preventDefault()}>
+  const menu = open && <div className="skill-menu person-menu">
     <p>{target.replace ? '替换收件岗位' : '选择咨询岗位'}<small>↑ ↓ 选择　回车添加　Esc 关闭</small></p>
+    {target.picker && <input autoFocus aria-label="筛选咨询岗位" placeholder="搜索岗位名称或职责"
+      role="combobox" aria-expanded="true" aria-controls="person-options" aria-activedescendant={active}
+      value={target.query} onChange={e=>reset({...target,query:e.target.value})}
+      onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }}
+      onKeyDown={onKey} onBlur={() => { composing.current = false; reset(null) }} />}
     {!options.length && <p>{agents.length ? '未找到匹配岗位' : '还没有可选岗位，请先在成员中配置。'}</p>}
-    <div role="listbox" id="person-options" aria-label="咨询岗位">
+    <div role="listbox" id="person-options" aria-label="咨询岗位" onMouseDown={e=>e.preventDefault()}>
       {options.map(({a, reason}, i) => <button type="button" role="option" id={'person-' + i} key={a.id}
         aria-selected={i === selected && !reason} disabled={!!reason} onMouseMove={() => !reason && move(i)} onClick={() => add(i)}>
         <Avatar icon={a.icon} /><b>{a.name}</b><small>{reason || a.executor.model || '岗位默认模型'}</small>
@@ -101,11 +131,20 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
     </span>)}
     {picks.length < 6 && <button className="quiet" disabled={disabled} onClick={() => display()}><AtSign />添加岗位</button>}
   </div>
-  // 粘贴整段含收件人的文字或点到发送按钮时，不能把未选定的 @ 岗位静默交给普通对话。
-  const names = draft.toLowerCase().split(/(?:^|[\s，。！？、：])[@＠]/).slice(1)
-  const unchosen = !m.t.chat?.agent && ((open && target.from !== target.to) ||
-    names.some(s => agents.some(a => s.startsWith(a.name.toLowerCase()))))
-  return { picks, unchosen, invalid, menu, chips, open, active, follow, onKey, close: () => reset(null), display }
+  const unchosen = open || !!pending || (recipients.has(task) && !picks.length)
+  const notice = unchosen && !open && <div className="consult-guard" role="status">
+    <span>{disabled ? '当前不能选人' : pending ? '有未确认的 @ 岗位' : '尚未选择咨询岗位'}</span>
+    {!disabled && <button className="quiet" onClick={()=>display()}>选择岗位</button>}
+    <button className="quiet" onClick={() => {
+      if (!picks.length) recipients.delete(task)
+      markLiteral(current)
+      redraw(n=>n+1)
+      box.current?.focus()
+    }}>{picks.length ? '保留为正文' : '返回普通对话'}</button>
+  </div>
+  return { picks, unchosen, invalid, menu, chips, notice, open:open && !target?.picker, active, follow, onKey, composing,
+    resume: () => { if (target?.picker) reset(null) },
+    close: () => { composing.current = false; if (!target?.picker) reset(null) }, display }
 }
 
 function packetText(body: string) {

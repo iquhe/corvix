@@ -678,7 +678,7 @@ function Composer({ m, data, plan, error, mentioned, granted, verifying, blocked
     <div className="composer">
       {mention.menu}
       {mention.chips}
-      {mention.unchosen && !mention.open && <p className="small" role="status">请用 @ 菜单选择岗位，并移除正文中未选定的 @ 名称。</p>}
+      {mention.notice}
       {menu && <SkillMenu list={options} at={at} move={setAt} pick={add} full={full} empty={!usable.length} manage={manage} />}
       {agent && !!agent.skills.length && <SkillChips list={agent.skills.map((s) => ({ id: s.id, name: s.title }))} />}
       <SkillChips list={picks} drop={(id) => keep(picks.filter((s) => s.id !== id))} />
@@ -689,7 +689,7 @@ function Composer({ m, data, plan, error, mentioned, granted, verifying, blocked
         role="combobox"
         aria-expanded={menu || mention.open}
         aria-controls={mention.open ? 'person-options' : 'skill-options'}
-        aria-activedescendant={mention.active || (menu && options.length && !full ? menuId(at) : undefined)}
+        aria-activedescendant={(mention.open && mention.active) || (menu && options.length && !full ? menuId(at) : undefined)}
         aria-label="消息"
         aria-invalid={limit || undefined}
         aria-describedby={limit ? 'draft-limit' : undefined}
@@ -699,7 +699,10 @@ function Composer({ m, data, plan, error, mentioned, granted, verifying, blocked
           setDraft(e.target.value)
           follow(e.target)
         }}
+        onPointerDown={mention.resume}
         onSelect={(e) => follow(e.currentTarget)}
+        onCompositionStart={() => { mention.composing.current = true }}
+        onCompositionEnd={e => { mention.composing.current = false; follow(e.currentTarget) }}
         onBlur={() => { setSlash(null); mention.close() }}
         onKeyDown={(e) => {
           // 输入法选词时的按键都不处理。
@@ -724,7 +727,7 @@ function Composer({ m, data, plan, error, mentioned, granted, verifying, blocked
           if (e.key === 'Backspace' && !draft && picks.length) return keep(picks.slice(0, -1))
           if (e.key !== 'Enter' || e.shiftKey) return
           e.preventDefault()
-          submit()
+          if (!e.repeat) submit()
         }}
       />
       {tooLarge ? (

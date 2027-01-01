@@ -1,7 +1,10 @@
 /* 沿用输入框和 Skills 选择菜单的层级。岗位是一组可移除的收件人，不把正文拆成标签。 */
 .shell .person-menu { width: min(420px, 100%); inset-inline-start: auto; z-index: 4; border-radius: 13px; padding: 6px; background: white; box-shadow: 0 10px 32px #211c4217 }
 .person-menu > p { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; gap: 8px }
-.person-menu [role=listbox] { max-height: min(32vh, 244px) }
+.person-menu [role=listbox] { max-height: min(28vh, 244px) }
+.person-menu > input { display: block; width: calc(100% - 12px); margin: 0 6px 6px; min-height: 32px; font-size: 13px }
+.consult-guard { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 10px; font-size: 12px; color: var(--muted) }
+.consult-guard .quiet { min-height: 26px; padding: 2px 6px; color: var(--pick-text); font-size: inherit }
 .shell .person-menu [role=option] { display: grid; grid-template-columns: 28px minmax(90px, 1fr) minmax(70px, auto); height: 43px; align-items: center; border-radius: 8px; gap: 9px }
 .shell .person-menu [aria-selected=true] { background: var(--pick); color: var(--pick-text) }
 .person-menu .desk-avatar { width: 26px; height: 26px }
