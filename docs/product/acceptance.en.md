@@ -4,6 +4,24 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a27-picker"></a>
+
+## Choose recipients before sending a project question
+
+[#269](https://github.com/iquhe/corvix/issues/269) · [35a9ac5](https://github.com/iquhe/corvix/commit/35a9ac5cdb695dc4b711665f4cd350a6290a1691) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53134981336)
+
+On macOS, 1,305 tests passed with eight Windows-only skips. All seven Windows x64 jobs passed, including installation and uninstall checks. The Windows Node suites reported 164 passes and eight skips. An earlier Windows uninstall hit the busy-app guard and an installer rerun did not finish. A separate hidden-window check saw a stationary caret. The test now verifies document focus, the input and its selection over three left/right cycles. Installer protections and timeouts are unchanged. Both the test engineer and the architect passed the revised candidate in independent reviews.
+
+1. Write a question and click @. Press ↓ to highlight the second available agent. Move the pointer over a different row and press Return. Check that the keyboard selection wins and the question stays intact. No message, interruption or queued turn should be created.
+2. Add, replace and remove recipients. Exercise an empty search, disabled roles, focus changes and simulated IME composition. An unresolved mention requires a choice. Check regular email addresses and file names containing @.
+3. In the first selection on a Mac, Computer Use recorded one Down key and one Return. The test engineer was selected, the draft stayed intact and the interceptor saw zero business commands. A separate in-flight loopback check covered interruption and queuing. Scheduler tests verified zero sends on cancel and one isolated request per confirmed recipient.
+
+```sh
+node --test test/consult.test.mjs
+node scripts/start.cjs test/consult-picker.electron.cjs
+node scripts/start.cjs test/chat-draft.electron.cjs
+```
+
 <a id="a26-parallel"></a>
 
 ## Parallel development across two projects

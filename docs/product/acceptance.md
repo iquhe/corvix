@@ -4,6 +4,24 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a27-picker"></a>
+
+## 项目对话选人和发送
+
+[#269](https://github.com/iquhe/corvix/issues/269) · [35a9ac5](https://github.com/iquhe/corvix/commit/35a9ac5cdb695dc4b711665f4cd350a6290a1691) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53134981336)
+
+Mac 上 1,305 项回归测试通过，跳过 8 项 Windows 专属测试。Windows x64 CI 的 7 个作业通过，Node 测试通过 164 项、跳过 8 项，安装与卸载验证通过。早期候选曾在 Windows 卸载时被占用保护拦下，重跑又遇到安装器未返回。另一次隐藏窗口测试的光标没有移动。现已在测试中明确核对文档焦点、输入框与选区，再连续检查三轮左右键。安装器的保护和超时限制保持原样。测试开发工程师和技术架构师独立复验通过。
+
+1. 在已有问题后点 @，按 ↓ 选中第二个可用岗位。鼠标经过其他行后按回车，仍应添加刚才高亮的岗位。核对原文和收件人，选人期间不发送、不插话、不排队。
+2. 再次添加、替换、移除收件人，检查无匹配、停用、切换焦点及中文输入法合成事件。未选好时，须显式选择岗位或返回普通对话。正常邮件地址和带 @ 的文件名可直接编辑。
+3. Mac 隔离窗口用 Computer Use 实测，首次按 ↓ 和回车选中测试工程师，正文不变，拦截器收到 0 条业务命令。在途回环测试另外检查了插话和下一轮。咨询调度器测试验证取消不发送，确认两岗后各收到一次独立问题。
+
+```sh
+node --test test/consult.test.mjs
+node scripts/start.cjs test/consult-picker.electron.cjs
+node scripts/start.cjs test/chat-draft.electron.cjs
+```
+
 <a id="a26-parallel"></a>
 
 ## 两个项目并行开发与定位

@@ -164,11 +164,13 @@ Consecutive HTTP 429 errors show a count. Expand the notice for times, redacted 
 
 **Ask several agents in a project chat**
 
-1. Type `@` or `＠`, or click the @ button. Choose with ↑ ↓ and add with Return or Tab. Repeat for up to six recipients. Select a name to replace it, × to remove it, or press Backspace with an empty draft to remove the last recipient.
-2. Enter a shared question of up to 2,000 characters. Choose 预览咨询 to [inspect each destination, model, billing source and message](docs/assets/desk-consult-preview.png). Canceling keeps the draft and recipients. Confirmation sends one request per agent. Your provider balance or Corvix credits may be charged.
+1. Write your question, then click @ to filter agents by name or responsibility. Use ↑ ↓ to highlight an agent and Return or Tab to add them without editing your question. You can also type `@` or `＠` in the message. Add up to six recipients, click a name to replace it, or click × to remove it.
+2. Keep the shared question within 2,000 characters. Choose 预览咨询 to [inspect each destination, model, billing source and message](docs/assets/desk-consult-preview.png). Canceling keeps the draft and recipients. Confirmation sends one request per agent. Your provider balance or Corvix credits may be charged.
 3. [Read replies and usage in the original chat](docs/assets/desk-consult-replies.png). Preview and confirm a retry for a failed recipient individually. After correcting a profile or re-enabling the agent, review the updated instructions and destination before resending the original question. If delivery is uncertain, check the provider bill or credit history first. Restarting never resends or restores a previous approval.
 
-![Adding another recipient to a consultation](docs/assets/desk-consult-picker.png)
+Pressing Esc in the picker, removing the last recipient or leaving an unresolved @ never sends your message. Choose 选择岗位 to keep picking or 返回普通对话 to return to regular chat before sending. If you already have recipients, choose 保留为正文 to keep the remaining @ as text. [Acceptance checks](docs/product/acceptance.en.md#a27-picker)
+
+![Adding a second recipient while keeping the question intact](docs/assets/desk-consult-keyboard.png)
 
 Consultations use enabled text API agents assigned to this project or a private space. Each agent receives only the question and its own role instructions. Chat history, project files, Skills and replies from peers stay out of the request. For CLI execution, edits or formal review, use 协作计划 (Collaboration plan).
 
