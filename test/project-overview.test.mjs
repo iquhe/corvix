@@ -29,6 +29,29 @@ const data = (...rows) => ({ tasks:rows.flatMap(r=>r.tasks), teams:rows.map(r=>r
 const overview = (...rows) => projectOverview(taskQueue(data(...rows)))
 const ids = list => list.map(v=>v.id)
 
+test('待处理和异常项目一起前移，两组均按项目首次出现顺序排列，同名编号不变', () => {
+  function running(id, source) {
+    const row = task(id,source,{status:'执行中'})
+    row.active('dev','执行中')
+    return row
+  }
+  const rows = overview(
+    running('first','/a/orders'),
+    task('failed','/work/z',{status:'失败',stage:''}),
+    running('mixed','/work/m'),
+    running('second','/work/a'),
+    task('pending','/b/orders'),
+    task('later','/work/m'),
+    task('another','/b/orders'),
+    task('last','/work/b',{status:'失败',stage:''}),
+  )
+  assert.deepEqual(rows.map(row=>row.name),['z','m','orders · 2','b','orders · 1','a'])
+  assert.deepEqual(ids(rows[1].执行中),['mixed'])
+  assert.deepEqual(ids(rows[1].待处理),['later'])
+  assert.deepEqual(ids(rows[2].待处理),['pending','another'])
+  assert.deepEqual(rows.slice(4).map(row=>ids(row.执行中)),[['first'],['second']])
+})
+
 test('同一项目同一任务只计一次，平行岗位和重复摘要不会放大数字', () => {
   const a = task('a',undefined,{status:'执行中',stage:'check'})
   a.active('qa','执行中')

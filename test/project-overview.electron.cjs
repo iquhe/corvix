@@ -54,6 +54,8 @@ async function run() {
     webPreferences:{preload:path.resolve(__dirname,'../runtime/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
   const wc=win.webContents
   const data=samples(), selected=[], unexpected=[]
+  // 让纯执行项目在实际的时间队列里排第一，检查待处理和异常项目能否优先显示。
+  data.tasks[8].team.at=data.tasks[0].team.at+1
   function pairedTasks() {
     // 两个同名项目，协作没有待批项时也应该分别保留任务与交接入口。
     Object.assign(data.teams[0],{status:'执行中',stage:'',label:'开发进行中'})
@@ -113,10 +115,21 @@ async function run() {
       console.log('项目概览演示就绪',process.pid)
       await new Promise(done=>win.once('closed',done))
     } else {
+      const running=data.teams.find(t=>t.id==='task-8')
       await show()
+      const names=()=>js(()=>[...document.querySelectorAll('.project-line bdi')].map(x=>x.innerText))
+      assert.deepEqual(await names(),['商城','门店','移动端','文档中心'])
       assert.deepEqual(await js(()=>[...document.querySelectorAll('.project-group')].map(row=>[...row.querySelectorAll('.project-line > :not(b)')].map(el=>el.textContent))),[['1','2','2'],['2','1','0'],['0','0','1'],['1','0','0']])
       await click(cell('商城','异常'))
       await see(()=>document.querySelectorAll('.project-group section button').length===2)
+      Object.assign(running,{status:'失败',label:'验收后版本变化'})
+      post()
+      await see(()=>document.querySelector('.project-line bdi')?.innerText==='文档中心')
+      assert.deepEqual(await names(),['文档中心','商城','门店','移动端'])
+      assert.ok(await js(()=>!!document.querySelector('section[aria-label="商城 · 异常"]')))
+      Object.assign(running,{status:'执行中',label:'开发进行中'})
+      post()
+      await see(()=>document.querySelector('.project-line bdi')?.innerText==='商城')
       assert.deepEqual(await js(()=>[...document.querySelectorAll('.project-group section button')].map(b=>
         [b.querySelector('.badge').textContent,b.querySelector('b').textContent])),[['待核实','核对退款回执'],['失败','补全发票记录']])
       assert.deepEqual(selected,[])

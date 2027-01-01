@@ -72,9 +72,13 @@ export function projectOverview(queue: Queue, projects = inboxProjects(queue)) {
   }
 
   const priority = (item: InboxRow) => item.priority ?? 99
+  const attention: ProjectRow[] = []
+  const running: ProjectRow[] = []
   for (const row of rows.values()) {
     row.待处理.sort((a,b) => priority(a) - priority(b))
     row.异常.sort((a,b) => priority(a) - priority(b))
+    if (row.待处理.length || row.异常.length) attention.push(row)
+    else running.push(row)
   }
-  return [...rows.values()]
+  return attention.concat(running)
 }

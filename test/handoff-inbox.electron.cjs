@@ -56,8 +56,16 @@ async function run() {
     await prepare('第一项私有材料')
     await until(()=>deliveries===1)
     await select(w,b)
+    // 先切走再释放答复。迟到的答复只能改变原任务的提醒，不能抢走焦点或打开面板。
+    const marker=row=>w.data.tasks.find(x=>x.id===row.id).handoffStatus
+    assert.equal(marker(a),'sending')
+    const atSwitch=mock.requests.length
     gate.resolve({content:'保留列顺序并补充空值用例'})
-    await until(()=>w.data.tasks.find(x=>x.id===a.id).handoffStatus==='ready')
+    await until(()=>marker(a)==='ready')
+    assert.equal(w.data.selected,b.id)
+    assert.equal(marker(b),undefined)
+    assert.ok(!w.data.handoff)
+    assert.equal(mock.requests.length,atSwitch)
     await prepare('第二项私有材料')
     await until(()=>w.task().handoffStatus==='unknown')
     const before=mock.requests.length

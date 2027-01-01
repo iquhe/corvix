@@ -30,7 +30,16 @@ export function chatReminder(t: Task): ChatReminder | undefined {
   const pending = verify ? undefined : activeApproval(op)
   let label: ChatReminder['label'] = '待核实'
   let hint = '查看核实提示'
-  if (!verify) {
+  if (verify) {
+    // 只匹配已知阶段，避免把异常阶段中的执行细节带到收件箱。
+    switch (op.phase) {
+      case '重启待核实': hint = '查看重启后的执行'; break
+      case '失联 · 只读': hint = '查看失联的执行'; break
+      case '正在停止':
+      case '停止后待核实':
+      case '状态未知 · 停止未确认': hint = '查看停止结果'; break
+    }
+  } else {
     if (!pending || typeof pending.id !== 'string' || !pending.id || !Object.hasOwn(requests, pending.kind)) return
     const masked = op.masked === pending.id
     label = masked ? '仅可拒绝' : pending.kind === 'limit' || pending.kind === 'conflict' ? '待决定' : '待批准'

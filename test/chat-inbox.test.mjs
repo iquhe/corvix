@@ -34,6 +34,7 @@ test('普通对话单独计入收件箱，旧批准在重启后仅提示核实�
   assert.deepEqual(ids(q.inbox.pending),['a','b'])
   assert.equal(q.inbox.pending[0].chat.label,'待批准')
   assert.equal(q.inbox.pending[1].chat.label,'待核实')
+  assert.equal(q.inbox.pending[1].chat.hint,'查看重启后的执行')
   assert.equal(q.pending.length,0)
   assert.equal(q.items.size,0)
   const view=projectOverview(q)
@@ -50,11 +51,29 @@ test('普通请求只带处理原因，遮蔽、暂停与人工核实不提供�
   const masked=html(inbox(chat('a',{masked:'private-request'},{title:'查看 /private/file.txt'})))
   assert.match(masked,/仅可拒绝/)
   assert.doesNotMatch(masked,/待批准|file\.txt|private|secret-command|sensitive-arg|development|agent-decide/)
-  for(const phase of ['状态未知 · 停止未确认','失联 · 只读','进程组仍在运行 · 待核实','重启待核实','正在停止']){
-    const q=inbox(chat('a',{phase,observation:{leader:false,group:false}}))
+})
+
+test('待核实按中断原因显示固定提示，异常阶段和旧申请内容不回显',()=>{
+  for(const [phase,hint] of [
+    ['重启待核实','查看重启后的执行'],
+    ['失联 · 只读','查看失联的执行'],
+    ['正在停止','查看停止结果'],
+    ['停止后待核实','查看停止结果'],
+    ['状态未知 · 停止未确认','查看停止结果'],
+    ['进程组仍在运行 · 待核实','查看核实提示'],
+    ['状态未知','查看核实提示'],
+    ['重启待核实 · pid=123 secret-command','查看核实提示'],
+  ]){
+    const observation=phase==='正在停止'?{leader:false,group:false}:undefined
+    const q=inbox(chat('a',{phase,observation}))
     assert.equal(q.inbox.pending[0]?.chat?.label,'待核实')
-    assert.doesNotMatch(html(q),/待批准|secret-command|sensitive-arg|private-request/)
+    assert.equal(q.inbox.pending[0].chat.hint,hint)
+    const view=html(q)
+    assert.ok(view.includes(hint))
+    assert.ok(!view.includes(phase))
+    assert.doesNotMatch(view,/待批准|查看命令|pid=123|secret-command|sensitive-arg|private-request/)
   }
+  assert.equal(inbox(chat('a',{phase:'正在停止'})).inbox.pending.length,0)
 })
 
 test('正常运行、已撤回、无有效操作、残缺与仅请求停止时不误报',()=>{

@@ -131,6 +131,9 @@ async function run() {
       const list=await js(s=>[...document.querySelectorAll(s)].map(b=>b.innerText),cards)
       assert.match(list[0],/待批准/)
       assert.match(list[1],/待核实/)
+      const reason=task(a).op.phase
+      assert.ok(list[1].includes(reason==='重启待核实'?'查看重启后的执行':'查看失联的执行'))
+      assert.doesNotMatch(list[1],/查看补丁|待批准|仅批准|进程号/)
       assert.ok(list.every(x=>x.includes('核对订单导出的备注列')))
       const projects=await js(s=>[...document.querySelectorAll(s)].map(b=>b.querySelector('bdi').innerText),cards)
       assert.deepEqual([...projects].sort(),['orders · 1','orders · 2'])
