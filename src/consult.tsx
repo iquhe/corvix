@@ -6,14 +6,20 @@ import { drafts, recipients, sending, type Recipient } from './chat-drafts'
 import { askProgress, ProgressLine } from './role-progress'
 import { Modal } from './views'
 
-// 支持中文紧贴 @。排除常见的邮箱、文件名、包路径，避免把它们变成收件人。
-const token = /(?:^|(?<=[\s，。！？、：；\p{Script=Han}]))[@＠]([^\s@＠，。！？、：；,;!?]*)/gu
-function mentionTokens(text: string) {
-  return Array.from(text.matchAll(token), m => ({ from:m.index!, to:m.index! + m[0].length, query:m[1] }))
-    .filter(t => !/[./\\]/.test(t.query))
+// 已知岗位后面可以接英文句点或并列岗位。文件扩展名和包路径中的 @ 通常是普通文字。
+const token = /(?:^|(?<=[\s，。！？、：；,;:!?"'\p{Ps}\p{Pi}\p{Script=Han}]))[@＠]([^\s@＠，。！？、：；,;!?"'\p{Pe}\p{Pf}]*)/gu
+function mentionTokens(text: string, agents: AgentProfile[]) {
+  return Array.from(text.matchAll(token), m => {
+    const query = m[1].replace(/(?<!\.)\.+$/, '')
+    return { from:m.index!, to:m.index! + 1 + query.length, query }
+  }).filter(({query}) => {
+    if (!/[./\\]/.test(query)) return true
+    const lower = query.toLowerCase()
+    return agents.some(a => lower.startsWith(a.name.toLowerCase()))
+  })
 }
-export function mentionAt(text: string, caret: number) {
-  return mentionTokens(text).find(t => t.to === caret) ?? null
+export function mentionAt(text: string, caret: number, agents: AgentProfile[] = []) {
+  return mentionTokens(text, agents).find(t => t.to === caret) ?? null
 }
 type Target = NonNullable<ReturnType<typeof mentionAt>> & { replace?: string; picker?: boolean }
 
@@ -42,7 +48,7 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   const current = drafts.get(task)
   const [literal, markLiteral] = useState<typeof current>()
   const plain = !!current && literal === current
-  const pending = !plain && !m.t.chat?.agent && mentionTokens(draft)[0]
+  const pending = !plain && !m.t.chat?.agent && mentionTokens(draft, agents)[0]
   const list = choices(agents, m.t.repo.source)
   const invalid = picks.some(p => !list.some(x => x.a.id === p.id && x.a.rev === p.rev && !x.reason))
   const options = !target || disabled ? [] : list
@@ -56,11 +62,19 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   const active = open && available ? 'person-' + selected : undefined
   useEffect(() => { if (active) document.getElementById(active)?.scrollIntoView({ block: 'nearest' }) }, [active])
   const reset = (edit: Target | null) => { show(edit); move(0) }
+  // 运行中卸载筛选框时不一定触发 blur，结束后不能恢复旧菜单并抢走焦点。
+  useEffect(() => {
+    if (disabled) {
+      composing.current = false
+      show(null)
+      move(0)
+    }
+  }, [disabled])
   const follow = (el: HTMLTextAreaElement) => {
     // 原生方向键可能伴随选区事件。相同的光标和文字不能清空菜单或重置高亮。
     if (target?.picker || composing.current) return
     const next = !disabled && el.selectionEnd === el.selectionStart && !(plain && el.value === draft)
-      ? mentionAt(el.value, el.selectionStart) : null
+      ? mentionAt(el.value, el.selectionStart, agents) : null
     if (next?.from !== target?.from || next?.query !== target?.query) reset(next)
   }
   const update = (next: Recipient[]) => {
@@ -141,6 +155,7 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
     {!disabled && <button className="quiet" onClick={()=>display()}>选择岗位</button>}
     <button className="quiet" onClick={() => {
       if (!picks.length) recipients.delete(task)
+      reset(null)
       markLiteral(current)
       redraw(n=>n+1)
       box.current?.focus()

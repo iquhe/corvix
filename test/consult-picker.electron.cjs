@@ -155,6 +155,47 @@ async function run() {
         await see(()=>!document.querySelector('.send').disabled)
         assert.equal(await js(()=>document.querySelector('.composer textarea').value),text)
       }
+      const boundary=[
+        '请咨询 @测试工程师.', '请咨询 @测试工程师/技术架构师 怎么看', '请@测试工程师看看src/index.ts',
+        '（@测试工程师）', '(@测试工程师)', '“@测试工程师”', 'Ask @qa.',
+      ]
+      const running=on=>{
+        if(on) task.op={id:'op',kind:'chat',phase:'思考中',approved:Date.now()}
+        else delete task.op
+        post()
+      }
+      for(const busy of [false,true]){
+        running(busy)
+        await see(on=>!!document.querySelector('.role-trigger')!==on,busy)
+        for(const text of boundary){
+          await edit(text)
+          await key('Enter')
+          await js(()=>document.querySelector('.enqueue')?.click())
+          assert.deepEqual(commands,[],text)
+          assert.equal(await js(()=>document.querySelector('.composer textarea').value),text)
+          assert.ok(await js(()=>document.querySelector('.send').disabled && document.querySelector('.enqueue').disabled))
+        }
+      }
+      running(false)
+      await see(()=>!!document.querySelector('.role-trigger'))
+      await edit(question)
+      for(const leave of [false,true]){
+        await click('.role-trigger')
+        await active('开发工程师')
+        await wc.insertText('架构')
+        await active('技术架构师')
+        running(true)
+        await guarded()
+        if(leave) await click('.consult-guard button:last-child')
+        running(false)
+        await see(()=>!!document.querySelector('.role-trigger'))
+        assert.equal(await js(()=>!!document.querySelector('.person-menu')),false,'恢复时不抢回焦点')
+        if(!leave){
+          await guarded()
+          await click('.consult-guard button:last-child')
+        }
+        await see(()=>!document.querySelector('.send').disabled)
+      }
       await edit('问@测试工程师如何验证？')
       await guarded()
       await click('.consult-guard button:first-of-type')
