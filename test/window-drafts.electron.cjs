@@ -31,7 +31,7 @@ async function run(mode){
   const task={id:'order',title:'订单导出 · 保留备注列',type:'repo',mode:'chat',rev:1,state:'对话中',
     repo:{source:'order-service'},chat:{access:'read'},versions:[{hash:'abcde12345',head:'abc',diff:[],untracked:[]}],
     operations:[],events:[],conditions:[],results:[],reviews:[],decisions:[],evidence:[]}
-  const data={tasks:[task],selected:mode==='home'?undefined:task.id,serial:0,epoch:1,history:0,agents:[agent],
+  const data={tasks:[task],selected:mode==='home'||mode.startsWith('canvas')?undefined:task.id,serial:0,epoch:1,history:0,agents:[agent],
     settings:{executor,profiles:[{id:'local',name:'本机演练',host:'example.invalid',keySet:true,model:executor.model,check:{ok:true,tools:true}}]},
     chat:{task:task.id,items:[],earlier:0},chatTarget:{ok:true,granted:true,kind:'api',name:'本机演练',host:'example.invalid',model:executor.model,bind:'sample'}}
   if(mode==='returned')task.chat.unsent={id:'saved',text:'已退回的原文'}
@@ -42,11 +42,20 @@ async function run(mode){
     records:back?[{id:'receipt',version:1,hash:task.versions[0].hash,status:'ready',title:agent.name,at:1,summary:'核对空备注'}]:[],
     total:back?1:0,returning:back,blocked:'',closed:false,
     rows:[{id:'one',group:back?'reply':'goal',text:'确认空备注沿用原有规则。'},{id:'two',group:back?'reply':'open',text:'复核重复行和列顺序。'}]}
+  const canvas=mode==='canvas'||mode==='canvas-error'
+  const saves=[]
   const requests=[]
   const post=id=>wc.send('projection',{id,data:{...data,serial:++data.serial}})
   const listen=(e,r)=>{
     if(e.sender!==wc)return
     if(r.type==='read')return post()
+    if(canvas&&r.type==='canvas'){
+      if(r.kind==='list')return wc.send('projection',{canvas:{id:r.id,kind:r.kind,list:[{id:'example',title:'画布回放',cards:1,at:1}]}})
+      if(r.kind==='open')return wc.send('projection',{canvas:{id:r.id,kind:r.kind,runs:[],doc:{
+        title:'画布回放',rev:1,view:{x:0,y:0,z:1},edges:[],cards:[{id:'a',kind:'text',x:20,y:80,w:200,text:'原文'}],
+      }}})
+      if(r.kind==='save')return saves.push(r)
+    }
     if(['skills','canvas'].includes(r.type)&&r.kind==='list')return wc.send('projection',{[r.type]:{id:r.id,kind:r.kind,list:[]}})
     if(r.type==='handoff'&&['open','close'].includes(r.action)){
       data.handoff=r.action==='open'?h:undefined
@@ -74,7 +83,7 @@ async function run(mode){
     fs.writeFileSync(path.join(process.env.CX_SHOTS,name+'.png'),(await wc.capturePage()).toPNG())
   }
   const draft='请核对导出顺序，空备注保持为空。'
-  const home=mode==='home'
+  const home=mode==='home'||canvas
   const selector=home?'.desk-compose textarea':'.composer textarea'
   const done=new Promise(resolve=>win.once('closed',resolve))
   try{
@@ -113,11 +122,41 @@ async function run(mode){
       }else{
         await see(()=>document.body.innerText.includes('草稿仅在本窗口保留'))
       }
-      win.close()
+      if(canvas){
+        await click('.sidebar [data-section=canvas]')
+        await click('.boards li button')
+        await see(()=>!!document.querySelector('[data-card=a] textarea'))
+        await js(()=>document.querySelector('[data-card=a] textarea').select())
+        await wc.insertText('画布未保存')
+        // 暂扣真实保存消息，确认关闭被拦截后才回执。不能在等待期间提前弹出草稿对话框。
+        const closeCanvas=async count=>{
+          const stopped=new Promise(resolve=>wc.once('will-prevent-unload',()=>resolve(true)))
+          win.close()
+          await stopped
+          for(let i=0;i<120&&saves.length<count;i++)await wait(25)
+          assert.equal(saves.length,count)
+          assert.equal(saves.at(-1).doc.cards[0].text,'画布未保存')
+          assert.equal(await js(()=>!!document.querySelector('.draft-stay')),false)
+        }
+        await see(()=>document.querySelector('[data-card=a] textarea').value==='画布未保存')
+        await closeCanvas(1)
+        if(mode==='canvas-error'){
+          await js(()=>{ window.confirm=()=>true })
+          wc.send('projection',{canvas:{id:saves[0].id,kind:'save',error:'模拟写入失败'}})
+          await click('.draft-stay')
+          await see(()=>!document.querySelector('.draft-stay'))
+          await closeCanvas(2)
+        }
+        wc.send('projection',{canvas:{id:saves.at(-1).id,kind:'save',rev:2}})
+      }else win.close()
       await see(()=>!!document.querySelector('dialog[aria-label="退出前有未保存的草稿"]'))
-      if(home)await shot('exit-home')
+      if(mode==='home')await shot('exit-home')
       await click('.draft-stay')
       await see(()=>!document.querySelector('.draft-stay'))
+      if(canvas){
+        await click('.desk-logo')
+        await see(()=>!!document.querySelector('.desk-compose textarea'))
+      }
       if(mode==='hidden'){
         await click('.ho-open')
         await see(()=>!!document.querySelector('#ho-note'))
@@ -140,7 +179,7 @@ app.whenReady().then(async()=>{
   session.defaultSession.enableNetworkEmulation({offline:true})
   session.defaultSession.webRequest.onBeforeRequest((r,cb)=>cb({cancel:!/^(file|data):/.test(r.url)}))
   ipcMain.handle('account',()=>({}))
-  for(const mode of manual?['send']:['empty','home','chat','send','back','hidden','returned','queued'])await run(mode)
+  for(const mode of manual?['send']:['empty','home','chat','send','back','hidden','returned','queued','canvas','canvas-error'])await run(mode)
   clearTimeout(timer)
   app.quit()
 }).catch(e=>{console.error(e);app.exit(1)})

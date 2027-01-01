@@ -3,7 +3,7 @@ import type { Data } from './model'
 import { Modal } from './views'
 import { drafts } from './chat-drafts'
 import { hasHandoffs } from './handoff-draft'
-import { flushAll } from './canvas-save'
+import { canvasNeedsClose, flushAll, keepCanvasOpen } from './canvas-save'
 
 // 已退回的原文和待发队列已有本地记录。只有还没落盘的编辑才需要拦截正常关窗。
 function hasUnsent(data: Data, goal: string) {
@@ -26,8 +26,8 @@ export function DraftExit({ data, goal, installing }: { data: Data; goal: string
   useLayoutEffect(() => {
     if (!installing) restart.current = false
     const close = (event: BeforeUnloadEvent) => {
-      // 画布在捕获阶段处理未完成的保存。保存完成后会重新请求关闭。
-      if (event.defaultPrevented || (installing && restart.current)) return
+      // 有未完成的画布写入时，先等保存流程重新请求关闭。
+      if (canvasNeedsClose() || event.defaultPrevented || (installing && restart.current)) return
       if (exiting.current) {
         exiting.current = false
         return
@@ -41,11 +41,15 @@ export function DraftExit({ data, goal, installing }: { data: Data; goal: string
     return () => window.removeEventListener('beforeunload', close)
   }, [data, goal, installing])
   if (!ask) return null
-  return <Modal title="退出前有未保存的草稿" close={() => show(false)}>
+  function stay() {
+    keepCanvasOpen()
+    show(false)
+  }
+  return <Modal title="退出前有未保存的草稿" close={stay}>
     <p>未发送的文字和未完成的交接只保留在这个窗口。退出后无法恢复。</p>
     <p className="muted">已加入下一轮的消息不受影响。退出不会撤回已经提交的请求。</p>
     <div className="actions">
-      <button data-initial-focus className="draft-stay" onClick={() => show(false)}>返回继续编辑</button>
+      <button data-initial-focus className="draft-stay" onClick={stay}>返回继续编辑</button>
       <button className="draft-exit red" onClick={() => {
         exiting.current = true
         window.close()
