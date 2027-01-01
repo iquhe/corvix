@@ -76,6 +76,11 @@ async function run() {
     await edit(question)
     if(manual){
       await js(()=>document.activeElement?.blur())
+      wc.on('before-input-event',(_,input)=>{
+        if(input.type==='keyDown' && ['Up','Down','ArrowDown','ArrowUp','Enter'].includes(input.key)) {
+          console.log('选人按键',input.key,input.isAutoRepeat)
+        }
+      })
       win.showInactive()
       console.log('演练就绪',process.pid)
       await new Promise(resolve=>win.once('closed',resolve))
@@ -83,6 +88,9 @@ async function run() {
       await click('.role-trigger')
       await active('开发工程师')
       await key('Down')
+      await active('测试工程师')
+      // 窗口切换和滚动会带来鼠标移动事件，不能覆盖键盘高亮。
+      await js(()=>document.getElementById('person-2').dispatchEvent(new MouseEvent('mousemove',{bubbles:true})))
       await key('Enter')
       assert.deepEqual(commands,[])
       await picked('测试工程师')

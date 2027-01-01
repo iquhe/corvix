@@ -123,7 +123,7 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
     {!options.length && <p>{agents.length ? '未找到匹配岗位' : '还没有可选岗位，请先在成员中配置。'}</p>}
     <div role="listbox" id="person-options" aria-label="咨询岗位" onMouseDown={e=>e.preventDefault()}>
       {options.map(({a, reason}, i) => <button type="button" role="option" id={'person-' + i} key={a.id}
-        aria-selected={i === selected && !reason} disabled={!!reason} onMouseMove={() => !reason && move(i)} onClick={() => add(i)}>
+        aria-selected={i === selected && !reason} disabled={!!reason} onClick={() => add(i)}>
         <Avatar icon={a.icon} /><b>{a.name}</b><small>{reason || a.executor.model || '岗位默认模型'}</small>
       </button>)}
     </div>
