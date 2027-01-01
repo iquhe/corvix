@@ -146,11 +146,26 @@ async function run() {
       await click('.consult-guard button:last-child')
       await edit('请看 @')
       await active('开发工程师')
-      await key('Left')
-      await see(()=>document.querySelector('.composer textarea').selectionStart===3)
-      await guarded()
-      await key('Right')
-      await active('开发工程师')
+      // 隐藏窗口可能只有方向键事件，宿主未下发文本编辑命令。让 Chromium 执行原生光标移动。
+      const arrow=async (key,code,command,position)=>{
+        const payload={key,code:key,windowsVirtualKeyCode:code}
+        const field=()=>js(()=>{
+          const box=document.querySelector('.composer textarea')
+          return [document.activeElement===box,box.selectionStart,box.selectionEnd]
+        })
+        assert.deepEqual(await field(),[true,position,position],key+' 前的光标')
+        await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...payload,type:'rawKeyDown',commands:[command]})
+        await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...payload,type:'keyUp'})
+        const after=position+(code===37?-1:1)
+        assert.deepEqual(await field(),[true,after,after],key+' 后的光标')
+      }
+      wc.debugger.attach()
+      try {
+        await arrow('ArrowLeft',37,'MoveLeft',4)
+        await guarded()
+        await arrow('ArrowRight',39,'MoveRight',3)
+        await active('开发工程师')
+      } finally { wc.debugger.detach() }
       await key('Escape')
       await guarded()
       await edit('请咨询＠测试')
