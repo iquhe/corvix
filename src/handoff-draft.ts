@@ -1,6 +1,6 @@
 import type { Data } from './model'
 import type { Exchange } from './handoff'
-import { dropDraft, hasDrafts, readDraft, rememberDraft } from './form-drafts'
+import { draftsUnder, dropDraft, readDraft, rememberDraft } from './form-drafts'
 
 type Row = Exchange['rows'][number]
 type Target = Exchange['targets'][number]
@@ -8,10 +8,43 @@ export type HandoffDraft = {
   version: number; hash?: string; receiver: string; note: string; picked: Row[]; notice?: string
 }
 
-const prefix = 'handoff:'
-export const hasHandoffs = () => hasDrafts(prefix)
-const scope = (source: string, task: string, record?: string) => prefix + JSON.stringify([source, task, record])
+const scope = (source: string, task: string, record = '') => 'handoff:' + JSON.stringify([source, task]) + ':' + record
 export const handoffKey = (h: Exchange, source: string) => scope(source, h.task, h.returning ? h.records[0]?.id : undefined)
+export const meaningful = (d?: HandoffDraft) => !!(d?.note.trim() || d?.picked.length || d?.receiver)
+
+// 面板关闭后，任务投影只提供交接状态。用上次看到的记录号定位可编辑的交回稿，不能拿旧记录替代。
+const returns = new Map<string, string>()
+export function rememberPanel(h: Exchange, source: string) {
+  const base = scope(source, h.task)
+  if (h.returning && !h.closed) returns.set(base, handoffKey(h, source))
+  else returns.delete(base)
+}
+
+export function hasHandoffs(data: Data) {
+  return data.tasks.some(t => {
+    if (t.team?.closed || t.parentTeam) return false
+    const h = data.handoff?.task === t.id ? data.handoff : undefined
+    if (h?.closed) return false
+    const status = h ? h.records[0]?.status : t.handoffStatus
+    if (status === 'sending' || status === 'unknown') return false
+    const base = scope(t.repo?.source ?? '', t.id)
+    const back = h ? h.returning : status === 'ready'
+    const key = back ? returns.get(base) : base
+    if (!key) return false
+    const draft = readDraft<HandoffDraft>(key)
+    if (back && (draft?.version !== t.versions.length || draft.hash !== t.versions.at(-1)?.hash)) return false
+    return meaningful(draft)
+  })
+}
+
+export function previousNotes(h: Exchange, source: string) {
+  const base = scope(source, h.task)
+  const current = handoffKey(h, source)
+  const readOnly = h.closed || !!h.blocked || ['sending','unknown'].includes(h.records[0]?.status)
+  return draftsUnder<HandoffDraft>(base)
+    .filter(([key,d]) => meaningful(d) && (readOnly || key !== current))
+    .map(([key,d]) => ({ key, note:d.note, version:d.version, back:key !== base }))
+}
 export const keyOf = (a: Target) => JSON.stringify([a.id, a.rev, a.bind, a.host, a.model, a.service, a.name])
 export const emptyHandoff = (h: Exchange): HandoffDraft =>
   ({ version: h.version, hash: h.hash, receiver: '', note: '', picked: [] })

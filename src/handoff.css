@@ -41,6 +41,10 @@ dialog:has(.ho-frame) { width: min(870px, 94vw); padding: 22px 24px; overflow: a
 .ho-progress { text-align: center; padding: 40px 20px }
 .ho-progress svg { width: 28px; height: 28px; color: var(--muted) }
 .ho-progress h3 { justify-content: center; margin-top: 14px }
+.ho-saved-note { margin-top: 12px; padding: 0 10px; border-radius: 8px; background: var(--card) }
+.ho-saved-note section { padding-bottom: 8px; border-top: var(--line) }
+.ho-saved-note h3 { margin: 6px 0 }
+.ho-saved-note textarea { min-height: 64px; max-height: 120px; resize: vertical }
 .ho-draft { display: inline-flex; gap: 6px; align-items: center }
 .ho-draft .ho-discard { padding: 2px 6px; font-size: inherit; min-height: 28px }
 .ho-footer { margin-top: 18px; border-top: var(--line); padding-top: 16px }

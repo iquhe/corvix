@@ -20,6 +20,7 @@ app.enableSandbox()
 app.on('window-all-closed',()=>{})
 if(!runner)process.once('exit',()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5}))
 
+const inactive=['stale-return','closed-team','removed','spaces']
 async function run(mode){
   const win=new BrowserWindow({width:mode==='back'?720:1280,height:mode==='back'?520:810,show:false,
     titleBarStyle:'hiddenInset',useContentSize:true,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,
@@ -36,12 +37,19 @@ async function run(mode){
     chat:{task:task.id,items:[],earlier:0},chatTarget:{ok:true,granted:true,kind:'api',name:'本机演练',host:'example.invalid',model:executor.model,bind:'sample'}}
   if(mode==='returned')task.chat.unsent={id:'saved',text:'已退回的原文'}
   if(mode==='queued')task.nextMessages=[{id:'next',text:'已加入下一轮'}]
-  const back=mode==='back'
+  const back=mode==='back'||mode==='stale-return'
+  if(back)task.handoffStatus='ready'
   const target={id:'qa',name:agent.name,rev:1,bind:'demo',host:'example.invalid',service:'本机演练',model:executor.model}
   const h={task:task.id,title:task.title,version:1,hash:task.versions[0].hash,rev:1,targets:[target],
     records:back?[{id:'receipt',version:1,hash:task.versions[0].hash,status:'ready',title:agent.name,at:1,summary:'核对空备注'}]:[],
     total:back?1:0,returning:back,blocked:'',closed:false,
     rows:[{id:'one',group:back?'reply':'goal',text:'确认空备注沿用原有规则。'},{id:'two',group:back?'reply':'open',text:'复核重复行和列顺序。'}]}
+  function advance(){
+    task.versions.push({...task.versions[0],hash:'changed'})
+    task.handoffStatus=undefined
+    Object.assign(h,{returning:false,version:2,hash:'changed',records:[{...h.records[0],stale:true}],
+      rows:[{id:'new',group:'goal',text:'新版本请再次核对备注列。'}]})
+  }
   const canvas=mode==='canvas'||mode==='canvas-error'
   const saves=[]
   const requests=[]
@@ -58,6 +66,7 @@ async function run(mode){
     }
     if(['skills','canvas'].includes(r.type)&&r.kind==='list')return wc.send('projection',{[r.type]:{id:r.id,kind:r.kind,list:[]}})
     if(r.type==='handoff'&&['open','close'].includes(r.action)){
+      if(manual && r.action==='close' && h.returning)advance()
       data.handoff=r.action==='open'?h:undefined
       return post(r.id)
     }
@@ -92,6 +101,45 @@ async function run(mode){
     if(manual){
       win.showInactive()
       console.log('演练就绪',process.pid)
+      await done
+    }else if(inactive.includes(mode)){
+      await click('.ho-open')
+      await see(()=>!!document.querySelector('#ho-note'))
+      await js(()=>document.querySelector('#ho-note').focus())
+      const text=mode==='spaces'?'   ':draft
+      await wc.insertText(text)
+      await see(v=>document.querySelector('#ho-note').value===v,text)
+      await click('dialog [aria-label=关闭]')
+      await see(()=>!document.querySelector('.ho-frame'))
+      if(mode==='closed-team'){
+        task.team={people:[],at:1,closed:{at:2,accepted:true,version:1,hash:h.hash}}
+        h.closed=true
+      }else if(back)advance()
+      else if(mode==='removed')data.tasks=[]
+      post()
+      if(back||h.closed){
+        data.handoff=h
+        post()
+        await see(()=>!!document.querySelector('.ho-frame'))
+      }else if(mode==='removed')await see(()=>!!document.querySelector('.desk-compose'))
+      assert.equal(await js(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),true,'不可编辑草稿不得拦截关窗')
+      if(back||h.closed){
+        await js(()=>document.querySelector('.ho-saved-note summary').click())
+        await see(v=>Array.from(document.querySelectorAll('.ho-saved-note textarea')).some(x=>x.readOnly&&x.value===v),draft)
+        assert.equal(await js(()=>document.querySelector('#ho-note')?.value||''),'')
+        assert.equal(await js(()=>document.querySelectorAll('.ho-grid :checked').length),0)
+        if(back)await shot('handoff-readonly')
+        await click('dialog [aria-label=关闭]')
+        await see(()=>!document.querySelector('.ho-frame'))
+        assert.equal(await js(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),true,'收起面板仍不应误拦退出')
+        data.handoff=h
+        post()
+        await see(()=>!!document.querySelector('.ho-saved-note summary'))
+        await js(()=>document.querySelector('.ho-saved-note summary').click())
+        await click('.ho-saved-note button')
+        await see(()=>!document.querySelector('.ho-saved-note'))
+      }
+      win.close()
       await done
     }else if(['empty','returned','queued'].includes(mode)){
       if(mode==='returned')await see(s=>document.querySelector(s).value==='已退回的原文',selector)
@@ -179,7 +227,9 @@ app.whenReady().then(async()=>{
   session.defaultSession.enableNetworkEmulation({offline:true})
   session.defaultSession.webRequest.onBeforeRequest((r,cb)=>cb({cancel:!/^(file|data):/.test(r.url)}))
   ipcMain.handle('account',()=>({}))
-  for(const mode of manual?['send']:['empty','home','chat','send','back','hidden','returned','queued','canvas','canvas-error'])await run(mode)
+  const modes=manual ? [process.argv.includes('--advance')?'stale-return':'send'] : process.argv.includes('--inactive') ? inactive :
+    ['empty','home','chat','send','back','hidden','returned','queued','canvas','canvas-error',...inactive]
+  for(const mode of modes)await run(mode)
   clearTimeout(timer)
   app.quit()
 }).catch(e=>{console.error(e);app.exit(1)})

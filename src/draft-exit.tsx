@@ -7,7 +7,7 @@ import { canvasNeedsClose, flushAll, keepCanvasOpen } from './canvas-save'
 
 // 已退回的原文和待发队列已有本地记录。只有还没落盘的编辑才需要拦截正常关窗。
 function hasUnsent(data: Data, goal: string) {
-  if (goal.trim() || hasHandoffs()) return true
+  if (goal.trim() || hasHandoffs(data)) return true
   for (const [id, draft] of drafts) {
     if (draft.text.trim() && data.tasks.find(t => t.id === id)?.chat?.unsent?.text !== draft.text) return true
   }

@@ -3,8 +3,8 @@ import { ArrowLeftRight, ArrowRight, Check, ChevronLeft, FileText, History, Inbo
 import type { Command, Task } from './model'
 import { money, tokens, type Usage } from './usage'
 import { Modal } from './views'
-import { readDraft } from './form-drafts'
-import { emptyHandoff, handoffKey, keyOf, reconcile, saveHandoff, trackHandoff, type HandoffDraft } from './handoff-draft'
+import { dropDraft, readDraft } from './form-drafts'
+import { emptyHandoff, handoffKey, keyOf, meaningful, previousNotes, reconcile, rememberPanel, saveHandoff, trackHandoff, type HandoffDraft } from './handoff-draft'
 
 const groups = { goal: '任务与目标', done: '已完成', open: '待核实', file: '文件变更 · 仅路径与状态', reply: '接手方答复' }
 const labels = { sending: '等待答复', ready: '待交回', returned: '已交回', unknown: '结果未知', failed: '请求失败', archived: '已归档' }
@@ -56,6 +56,9 @@ function Records({ items, total, more, off }: { items: Item[]; total: number; mo
 
 export function HandoffCenter({ h, source = '', send, error, blocked, dismiss }: Props) {
   const draftKey = handoffKey(h, source)
+  useLayoutEffect(() => rememberPanel(h, source), [h, source])
+  const [, redraw] = useReducer(n => n + 1, 0)
+  const notes = !blocked && !h.preview ? previousNotes(h, source) : []
   const [busy, wait] = useState(false)
   const unsub = useRef<(() => void) | null>(null)
   useEffect(() => () => unsub.current?.(), [])
@@ -86,6 +89,15 @@ export function HandoffCenter({ h, source = '', send, error, blocked, dismiss }:
       <div className="ho-breadcrumb"><span>{h.title}</span><code>v1.{h.version} · {h.hash?.slice(0, 10)}</code></div>
       {error && <div role="alert">{error}</div>}
       {h.notice && !error && <p className="conflict">{h.notice}</p>}
+      {notes.length > 0 && <details className="ho-saved-note">
+        <summary>查看本任务的其他草稿 · {notes.length} 份，退出后清除</summary>
+        {notes.map(({ key, note, version, back }) => <section key={key}>
+          <h3>v1.{version} · {back ? '交回备注' : '交接说明'} · 只读
+            <button className="quiet" disabled={busy} onClick={() => { dropDraft(key); redraw() }}>放弃这份草稿</button>
+          </h3>
+          {note.trim() ? <textarea readOnly aria-label="只读草稿" value={note} /> : <small>只保留过选项，没有填写文字。</small>}
+        </section>)}
+      </details>}
       <Workspace key={draftKey} draftKey={draftKey} h={h} submit={submit} off={busy || blocked} blocked={blocked} />
     </div>
   </Modal>
@@ -206,7 +218,7 @@ function Workspace({ h, draftKey, submit, off, blocked }: { h: Exchange; draftKe
           <button disabled={off} onClick={() => submit('archive', { record: item.id, confirm: true })}>已核实，确认归档</button></> :
           <>{(back || item?.status === 'unknown') ? <button className="quiet" disabled={off} onClick={() => ask(current)}>结束本次交接</button>
             : <small>{incoming ? '等待服务返回' : '仅在你批准后发送'}</small>}
-            {!incoming && !h.blocked && saved && <small className="ho-draft">
+            {!incoming && !h.blocked && meaningful(saved) && <small className="ho-draft">
               {restored ? '已恢复本窗口草稿' : '草稿仅在本窗口保留'}
               <button type="button" className="quiet ho-discard" disabled={off} onClick={() => edit(emptyHandoff(h))}>放弃草稿</button>
             </small>}

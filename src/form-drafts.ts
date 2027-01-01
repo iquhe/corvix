@@ -6,7 +6,9 @@ const drafts = new Map<string, unknown>()
 // 有异步回执的表单使用不可变快照。用户随后输入相同文字也属于新的草稿。
 export const readDraft = <T,>(key: string) => drafts.get(key) as T | undefined
 export const rememberDraft = <T,>(key: string, value: T) => { drafts.set(key, value) }
-export const hasDrafts = (prefix: string) => Array.from(drafts.keys()).some(key => key.startsWith(prefix))
+export function draftsUnder<T>(prefix: string) {
+  return Array.from(drafts).filter(([key]) => key.startsWith(prefix)) as [string, T][]
+}
 
 // value 是现在填的内容，initial 是没动过时的样子；没改过就不留草稿。
 export function useFormDraft<T>(key: string, value: T, initial: T) {
