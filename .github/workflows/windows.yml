@@ -164,7 +164,7 @@ jobs:
         timeout-minutes: 3
         run: node scripts/start.cjs test/interactive.electron.cjs --cx-test=desktop-terminal
       - name: 验证并行复验、项目计数和收件箱定位
-        run: node --test test/inbox-progress.test.mjs test/project-overview.test.mjs
+        run: node --test test/inbox-progress.test.mjs test/project-overview.test.mjs test/handoff-inbox.test.mjs
       - name: 检查协作任务全局搜索匹配与上限
         run: node --test test/palette-search.test.mjs
       - name: 核对咨询键盘选人和发送边界
@@ -217,6 +217,17 @@ jobs:
             Remove-Item -LiteralPath $scratch.FullName -Recurse -Force -ErrorAction Stop
             if (Test-Path -LiteralPath $scratch.FullName) { throw '项目隔离测试目录未清理' }
             Write-Host '跨项目隔离临时目录已清理'
+          }
+      - name: 检查同名项目的交接提醒、回到原对话及版本失效
+        timeout-minutes: 3
+        run: |
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ("cx-handoffs-" + [guid]::NewGuid()))
+          try {
+            $env:TEMP = $env:TMP = $scratch.FullName
+            node scripts/start.cjs test/handoff-inbox.electron.cjs --runner-cleanup
+            if ($LASTEXITCODE) { throw "交接收件箱检查失败 $LASTEXITCODE" }
+          } finally {
+            Remove-Item -LiteralPath $scratch.FullName -Recurse -Force -ErrorAction Stop
           }
       - name: 核对工作台入口、模板选择和验收历史
         timeout-minutes: 3

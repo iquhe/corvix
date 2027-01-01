@@ -16,8 +16,9 @@ import { useUpdates } from './updates'
 import { SettingsPage } from './settings'
 import { PlanAdvice, type PlanDraft } from './plan-advice'
 import { TaskCenter, TeamNotice, type CenterLaunch } from './task-center'
-import { inboxTarget, matchesInbox, taskQueue, type InboxTarget } from './task-queue'
+import { inboxTarget, matchesHandoff, matchesInbox, taskQueue, type InboxTarget } from './task-queue'
 import { HandoffButton, HandoffCenter } from './handoff'
+import type { HandoffTarget } from './handoff-inbox'
 import { settleHandoff } from './handoff-draft'
 import { AgentCenter } from './agent-center'
 import { mark, Sidebar, type Destination, type Page, type Launch } from './sidebar'
@@ -62,7 +63,10 @@ function App() {
   const [collapsed, foldList] = useState(false)
   const [inspector, inspect] = useState<Inspector>()
   const [searching, search] = useState(false)
-  const picking = useRef<{ id: string; task: string; history: number; dest: Page; target?: InboxTarget; returning?: boolean } | null>(null)
+  const picking = useRef<{
+    id: string; task: string; history: number; dest: Page; target?: InboxTarget; returning: boolean
+    handoff?: HandoffTarget; epoch?: number; opening?: boolean
+  } | null>(null)
   const positions = useRef(new Map<string, ReadingPosition>())
   const [origin, remember] = useState<{ task: string; history: number; page: Page }>()
   const [landing, land] = useState('')
@@ -159,21 +163,29 @@ function App() {
       const picked = pick && (pick.id === msg.id || d?.outage)
       const matches = picked && current && !msg.error && d.selected === pick.task &&
         (d.history ?? 0) === pick.history && d.tasks.some(t => t.id === pick.task && t.type === 'repo') &&
-        (!pick.target || matchesInbox(d, pick.target))
-      if (picked) {
+        (!pick.target || matchesInbox(d, pick.target)) &&
+        (!pick.handoff || (d.epoch === pick.epoch && matchesHandoff(d, pick.handoff, pick.opening)))
+      if (matches && pick.handoff && !pick.opening) {
+        // 选择会刷新工作树。收到本次选择的回执后才打开，两个步骤共用同一份只读目标。
+        const id = crypto.randomUUID()
+        picking.current = { ...pick, id, opening: true }
+        latest.current.request = id
+        window.workbench.command({ ...commandHeader(d.tasks.find(t => t.id === pick.task), d.epoch, id, 'handoff'),
+          action: 'open', inbox: pick.handoff.status, hash: pick.handoff.hash })
+      } else if (picked) {
         picking.current = null
         switchTask(false)
         if (matches) {
-          if (pick.target) {
-            chooseTeam(pick.target.id)
+          if (pick.target || pick.handoff?.team) {
+            chooseTeam(pick.target?.id ?? pick.task)
             land(pick.id)
-            focusInbox(pick.target.reply ? pick.target.id : '')
+            focusInbox(pick.target?.reply ? pick.target.id : '')
           }
           if (pick.returning) remember(undefined)
           turn(pick.dest)
         } else {
           turn('home')
-          warn(msg.error || (pick.target ? '待办状态或版本已变化，请从收件箱重新核对。' : '未确认切换结果，请重新选择任务。'))
+          warn(msg.error || (pick.target || pick.handoff ? '待办状态或版本已变化，请从收件箱重新核对。' : '未确认切换结果，请重新选择任务。'))
         }
       }
       // 刷新、切换任务或迟到的回执都不能收走草稿。结果不明时只允许复制和关闭。
@@ -198,7 +210,8 @@ function App() {
       latest.current.serial = d.serial
       latest.current.epoch = d.epoch
       stream.update(d)
-      update(d)
+      // 未匹配的中间投影不得抢先弹出交接正文。
+      update(pick?.handoff && !(matches && pick.opening) && d.handoff ? { ...d, handoff: undefined } : d)
       if (created && pending && pending.id === msg.id && d.selected) {
         if (!applyPendingPick(d.selected, pending.pick, d.chatTarget?.ok ? d.chatTarget.bind : '')) warn('对话接收方已变化或尚未确定，请重新选用技能')
         else bump((n) => n + 1)
@@ -262,7 +275,7 @@ function App() {
     },
   }
   const chat = t?.mode === 'chat'
-  const select = (task: string, h = 0, dest: Page = '', target?: InboxTarget, returning = false) => {
+  const select = (task: string, h = 0, dest: Page = '', target?: InboxTarget | HandoffTarget, returning = false) => {
     // 失联后只能返回窗口里已打开的任务，不能再请求切换或重读。
     if (picking.current || (lost && task !== t?.id)) return
     toggle(false)
@@ -271,7 +284,8 @@ function App() {
     if (lost) { turn(''); show(false); return }
     const id = crypto.randomUUID()
     if (!target && !returning && page !== 'teams') remember(undefined)
-    picking.current = { id, task, history: h, dest, target, returning }
+    picking.current = { id, task, history: h, dest, returning,
+      ...(target && 'status' in target ? { handoff: target, epoch: data.epoch + 1 } : { target }) }
     switchTask(true)
     send('select', { id, task, history: h })
   }
@@ -317,14 +331,15 @@ function App() {
     if (id) chooseTeam(id)
     turn('teams')
   }
-  const openInbox = (id?: string) => {
+  const openInbox = (id?: string, link?: HandoffTarget) => {
     if (!id) return toTeams()
-    const target = inboxTarget(queue, id)
+    const target = link ?? inboxTarget(queue, id)
     if (failure || !target || picking.current) return
     if (data.parallel) send('parallel', { action: 'close' })
     if (t && chat && standard && !workspace && !origin) remember({ task: t.id, history: data.history || 0, page })
     show(false)
-    select(target.task, 0, target.direct ? 'sessions' : 'teams', target)
+    const conversation = 'status' in target ? !target.team : target.direct
+    select(target.task, 0, conversation ? 'sessions' : 'teams', target)
   }
   const goBack = () => {
     if (!origin || failure) return
@@ -640,9 +655,9 @@ function App() {
             <div className="row actions"><button className="end" onClick={()=>send('terminal',{action:'close',session:data.terminal?.id})}>返回聊天</button></div>
           </Modal>
         : <TerminalDialog key={data.terminal.id} state={data.terminal} send={send} error={failure || error} />)}
-      {inspector === 'inbox' && <InboxPanel notice={adviceNotice} queue={queue} team={openInbox} close={() => inspect(undefined)} blocked={!!failure} />}
+      {inspector === 'inbox' && <InboxPanel notice={adviceNotice} queue={queue} team={openInbox} openHandoff={link => openInbox(link.task, link)} close={() => inspect(undefined)} blocked={!!failure} />}
       {inspector === 'usage' && <UsagePanel notice={adviceNotice} tasks={tasks} close={() => inspect(undefined)} />}
-      <Tools current={inspector} toggle={openInspector} visit={visit} count={queue.items.size}
+      <Tools current={inspector} toggle={openInspector} visit={visit} count={queue.inbox.pending.length}
         panes={standard ? panes : []} pane={hasPanel || workspace ? at : undefined}
         display={key => {
           inspect(undefined)

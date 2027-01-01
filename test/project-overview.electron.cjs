@@ -63,6 +63,18 @@ async function run() {
     if(r.type==='select') {
       selected.push(r.task)
       data.selected=r.task
+      data.epoch++
+      return post(r.id)
+    }
+    if(r.type==='handoff' && r.task===data.tasks[0].id && r.action==='open' && r.inbox==='ready'){
+      const source=data.tasks[0]
+      const record={id:'handoff-1',version:1,hash:'v1',status:'ready',stale:false,title:'测试工程师',at:1,text:'内部说明'}
+      data.handoff={task:source.id,title:source.title,rev:source.rev,version:1,hash:'v1',records:[record],total:1,
+        returning:true,targets:[],rows:[{id:'r1',group:'reply',text:'样例答复'}],closed:false,blocked:''}
+      return post(r.id)
+    }
+    if(r.type==='handoff' && r.action==='close'){
+      data.handoff=undefined
       return post(r.id)
     }
     unexpected.push(r.type)
@@ -156,10 +168,29 @@ async function run() {
       data.teams=teams
       post()
       await see(s=>!!document.querySelector(s),cells)
+      // 同一任务有正式协作和交接提醒时，用一张卡片分别定位，不改变任务中心计数。
+      await click('.desk-inbox nav button:nth-child(2)')
+      const counter=()=>js(()=>document.querySelector('[aria-label=收件箱] small').textContent)
+      const before=await counter()
+      Object.assign(data.tasks[0],{mode:'chat',handoffStatus:'ready'})
+      post()
+      await see(()=>!!document.querySelector('.inbox-pair .inbox-handoff'))
+      assert.equal(await counter(),before)
+      assert.equal(await js(()=>document.querySelectorAll('.inbox-pair b').length),1)
+      assert.doesNotMatch(await js(()=>document.querySelector('.desk-inbox').innerText),/内部说明|样例答复/)
+      await click('.inbox-pair .inbox-handoff')
+      await see(()=>!!document.querySelector('.ho-grid'))
+      assert.equal(selected.at(-1),data.tasks[0].id)
+      await click('dialog [aria-label=关闭]')
+      await see(()=>!!document.querySelector('.tc-item[aria-current]')&&!document.querySelector('dialog'))
+      assert.ok(await js(()=>document.querySelector('.tc-item[aria-current]').innerText.includes('核对退款明细')))
+      await click('[aria-label=收件箱]')
+      await click('.desk-inbox nav button:last-child')
+      await see(s=>!!document.querySelector(s),cells)
       wc.send('projection',{lost:true})
       await see(s=>[...document.querySelectorAll(s)].every(b=>b.disabled),cells)
       await click(cell('门店','待处理'))
-      assert.equal(selected.length,5)
+      assert.equal(selected.length,6)
     }
     assert.deepEqual(unexpected,[])
     console.log('项目概览窗口检查完成',process.platform,'定位次数',selected.length,'意外命令',unexpected.length)

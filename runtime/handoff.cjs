@@ -151,6 +151,11 @@ function create({ store, roster, refresh, destination, unsafe, finish }) {
     guard(t.type === 'repo' && t.mode === 'chat' && !t.parentTeam, '仅支持项目对话或协作主任务')
     if (action === 'open') {
       if (!t.op) refresh(t)
+      // 收件箱选择回执到达后来源仍可能变化。旧提醒不得打开新的交接记录。
+      if (req.inbox !== undefined) {
+        guard((req.inbox === 'ready' || req.inbox === 'unknown') && req.epoch === epoch &&
+          req.rev === t.rev && same(t, req) && badge(t) === req.inbox, '交接状态或版本已变化，请从收件箱重新核对')
+      }
       panel = { task, epoch, limit: PAGE }
       return
     }

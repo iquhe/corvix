@@ -1,6 +1,7 @@
 import type { Data, Job, Task, TeamView, Turn } from './model'
 import { analyze } from './workflow-plan'
 import { inboxItem } from './task-inbox'
+import { collectInbox, type HandoffTarget } from './handoff-inbox'
 
 // 中断时请求仍在原记录里。逐岗核对，保留其他在途岗位真正待批的操作。
 function displayTeam(view: TeamView, tasks: Map<string, Task>): TeamView {
@@ -55,7 +56,21 @@ export function taskQueue(data: Pick<Data, 'teams' | 'tasks'>) {
     if (action) items.set(view.id, action)
   }
   const pending = teams.filter(row => items.has(row.id)).sort((a, b) => items.get(a.id)!.priority - items.get(b.id)!.priority)
-  return { tasks, teams, items, pending, incomplete: teams.length < summaries.length }
+  return { tasks, teams, items, pending, inbox: collectInbox(tasks, teams, items), incomplete: teams.length < summaries.length }
+}
+
+export function matchesHandoff(data: Data, target: HandoffTarget, opening = false) {
+  if (data.outage || data.history || data.selected !== target.task) return false
+  if (opening) {
+    const panel = data.handoff
+    const record = panel?.records?.[0]
+    if (panel?.task !== target.task || panel.rev !== target.rev || panel.closed || panel.preview ||
+        panel.version !== target.version || panel.hash !== target.hash || record?.status !== target.status ||
+        (target.status === 'ready' && (!panel.returning || record.stale || record.version !== target.version || record.hash !== target.hash))) return false
+  }
+  const current = taskQueue(data).inbox.byId.get(target.task)?.handoff
+  return !!current && current.team === target.team && current.source === target.source && current.sourceId === target.sourceId &&
+    current.rev === target.rev && current.version === target.version && current.hash === target.hash && current.status === target.status
 }
 
 // 点击时固定待办所属的轮次、版本、岗位及审批编号。只保存标识，避免旧按钮借用后来的批准。

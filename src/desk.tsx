@@ -8,6 +8,7 @@ import { Avatar } from './avatar'
 import { Modal } from './views'
 import { consultationState } from './role-progress'
 import { inboxTarget, type taskQueue } from './task-queue'
+import { inboxTitle, type HandoffTarget, type InboxRow } from './handoff-inbox'
 import { inboxDescription } from './task-inbox'
 import { extraTeams, matchTask, paletteLimit, projectName, searchWords, teamProjects, type Project } from './palette-search'
 import { columns, projectOverview, type Column } from './project-overview'
@@ -202,7 +203,7 @@ export function Assistant({ queue, team, value, change, plan, open, visit, block
 
 
 function ProjectOverview({ queue, blocked, open, taskButton }: {
-  queue: Queue; blocked: boolean; open: (id: string) => void; taskButton: (view: Queue['teams'][number]) => ReactNode
+  queue: Queue; blocked: boolean; open: (id: string) => void; taskButton: (row: InboxRow) => ReactNode
 }) {
   const rows = useMemo(() => projectOverview(queue), [queue])
   const [expanded, expand] = useState<{ key: string; column: Column }>()
@@ -215,7 +216,7 @@ function ProjectOverview({ queue, blocked, open, taskButton }: {
   useEffect(() => {
     if (expanded && (!selected || selected.length < 2)) expand(undefined)
   }, [expanded, selected])
-  if (!rows.length) return <div className="desk-clear"><CircleCheck />暂无进行中或需处理的协作任务</div>
+  if (!rows.length) return <div className="desk-clear"><CircleCheck />暂无进行中或需处理的任务</div>
 
   return <div className="project-overview">
     <div className="project-line project-head"><span>项目</span>{columns.map(col => <span key={col}>{col}</span>)}</div>
@@ -228,7 +229,7 @@ function ProjectOverview({ queue, blocked, open, taskButton }: {
             const list = row[col]
             const count = list.length
             if (!count) return <span key={col} className="project-zero">0</span>
-            const action = count === 1 ? '打开' + queue.tasks.get(list[0].id)!.title : column === col ? '收起列表' : '展开列表'
+            const action = count === 1 ? '打开' + inboxTitle(queue.tasks.get(list[0].id)!, list[0].handoff) : column === col ? '收起列表' : '展开列表'
             return <button key={col} disabled={blocked} data-status={col} aria-expanded={count > 1 ? column === col : undefined}
               aria-label={row.name + ' · ' + col + ' ' + count + ' · ' + action} title={action}
               onClick={() => count === 1 ? open(list[0].id) : expand(column === col ? undefined : { key: row.key, column: col })}>
@@ -242,38 +243,54 @@ function ProjectOverview({ queue, blocked, open, taskButton }: {
   </div>
 }
 
-export function InboxPanel({ queue, team, close, blocked, notice }: TeamActions & { notice?: ReactNode; close: () => void; blocked: boolean }) {
+export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }: TeamActions & {
+  notice?: ReactNode; close: () => void; blocked: boolean; openHandoff: (target: HandoffTarget) => void
+}) {
   const [tab, filter] = useState<'全部' | '待我处理' | '项目'>('全部')
   const todo = tab === '待我处理'
-  const projects = useMemo(() => teamProjects(queue), [queue])
-  const rows = queue.teams
-  const rest = rows.filter(t => !queue.items.has(t.id))
+  const { rows, pending } = queue.inbox
+  const projects = useMemo(() => teamProjects(queue, rows, t => inboxTitle(t, queue.inbox.byId.get(t.id)?.handoff)), [queue, rows])
+  const rest = rows.filter(t => t.priority === undefined)
   const groups = [
-    { title: '需要你处理', list: queue.pending },
+    { title: '需要你处理', list: pending },
     // 以调度器的当前状态为准。已验收的工作树仍可能漂移并转入失败。
-    { title: '失败与待核实', list: rest.filter(t => t.status === '失败') },
-    { title: '进行中', list: rest.filter(t => t.status === '执行中') },
-    { title: '已关闭', list: rest.filter(t => t.status === '已关闭') },
-    { title: '其他任务', list: rest.filter(t => !['失败', '执行中', '已完成', '已关闭'].includes(t.status)) },
-    { title: '最近完成', list: rest.filter(t => t.status === '已完成').slice(0,10) },
+    { title: '失败与待核实', list: rest.filter(t => t.team!.status === '失败') },
+    { title: '进行中', list: rest.filter(t => t.team!.status === '执行中') },
+    { title: '已关闭', list: rest.filter(t => t.team!.status === '已关闭') },
+    { title: '其他任务', list: rest.filter(t => !['失败', '执行中', '已完成', '已关闭'].includes(t.team!.status)) },
+    { title: '最近完成', list: rest.filter(t => t.team!.status === '已完成').slice(0,10) },
   ]
   const [editing, remind] = useState(false)
-  const open = (id: string) => {
+  const open = (id: string, link?: HandoffTarget) => {
     // 收件箱跳转会重新挂载任务中心。新建表单尚未提交时保留现场。
     if (document.querySelector('main.tc .tc-plan')) return remind(true)
-    team(id)
+    if (link) openHandoff(link)
+    else team(id)
   }
-  const taskButton = (view: Queue['teams'][number]) => {
-    const t = queue.tasks.get(view.id)!
-    const project = projects.get(t.id)
-    const action = queue.items.get(t.id)
+  const openProject = (id: string) => {
+    const link = queue.inbox.byId.get(id)?.handoff
+    const action = queue.items.get(id)
+    open(id, !action || (link?.status === 'unknown' && action.priority > 1) ? link : undefined)
+  }
+  const taskButton = ({ id, team: view, handoff }: InboxRow) => {
+    const t = queue.tasks.get(id)!
+    const project = projects.get(id)
+    const action = queue.items.get(id)
+    const title = inboxTitle(t, handoff)
+    const reason = handoff?.status === 'unknown' ? '交接结果未知' : '待交回'
+    if (handoff && !action) return <button key={id} disabled={blocked} className="inbox-handoff" onClick={() => open(id, handoff)}>
+      <div><span className="badge yellow">{reason}</span><small>v1.{handoff.version}</small></div>
+      <b>{title}<ProjectHint project={project} /></b>
+      <span className="inbox-people">{handoff.status === 'unknown' ? '核实结果与账单' : '查看接手方答复'}<ArrowUpRight /></span>
+    </button>
+    if (!view) return null
     const dest = inboxTarget(queue, t.id, view)!
     const review = inboxProgress(t, view)
     const verifying = action?.label === '待核实' && !!review?.waiting
     const badge = verifying ? review.waiting + ' 个岗位待核实' : action?.label || view.status
-    return <button key={t.id} disabled={blocked} onClick={() => open(t.id)}>
+    const button = <button key={t.id} disabled={blocked} onClick={() => open(t.id)}>
       <div><span className={'badge ' + (action ? 'yellow' : view.status === '已完成' ? 'green' : '')}>{badge}</span><small>{when(t.team!.closed?.at ?? view.turns.at(-1)?.at ?? t.team!.at)}</small></div>
-      <b>{t.title}{project?.repeat && <ProjectHint project={project} />}</b><span>第 {dest.round} 轮 · v1.{dest.version} · {verifying ? '并行复验' : inboxDescription(view, action?.label)}</span>
+      <b>{title}{(handoff || project?.repeat) && <ProjectHint project={project} />}</b><span>第 {dest.round} 轮 · v1.{dest.version} · {verifying ? '并行复验' : inboxDescription(view, action?.label)}</span>
       {review ? review.rows.map(({ turn, title, state }) => {
         const focus = !blocked && dest.direct && turn.active && turn.task === dest.task
         const next = state === '待批准' ? '去审批' : review.waiting > 1 ? '先核实' : '核实结果'
@@ -283,24 +300,31 @@ export function InboxPanel({ queue, team, close, blocked, notice }: TeamActions 
         </span>
       }) : !!dest.people.length && <span className="inbox-people">{dest.people.join('、')}<ArrowUpRight /></span>}
     </button>
+    if (!handoff) return button
+    return <div key={id} className="inbox-pair">
+      {button}
+      <button disabled={blocked} className="inbox-handoff" aria-label={title + ' · ' + reason} onClick={() => open(id, handoff)}>
+        <span className="inbox-people">{reason} · 查看交接<ArrowUpRight /></span>
+      </button>
+    </div>
   }
   return <aside className="panel desk-inbox" aria-label="协作收件箱">
     <div className="desk-heading"><Inbox /><h1>收件箱</h1><button className="quiet end" aria-label="关闭收件箱" onClick={close}><X /></button></div>
     <nav aria-label="收件箱视图">{(['全部','待我处理','项目'] as const).map(name =>
       <button key={name} className={tab === name ? 'active' : ''} aria-pressed={tab === name}
-        onClick={() => { filter(name); remind(false) }}>{name}{name === '待我处理' && ' ' + queue.items.size}</button>)}</nav>
+        onClick={() => { filter(name); remind(false) }}>{name}{name === '待我处理' && ' ' + pending.length}</button>)}</nav>
     <div className="desk-scroll" key={tab}>
-      <small className="inbox-scope">{tab === '项目' ? '每个协作任务只计一次，待核实计入异常。' : '这里只列协作任务。普通对话的审批和待核实项请到对应会话查看。'}</small>
+      <small className="inbox-scope">{tab === '项目' ? '每个任务只计一次，待核实计入异常。' : '协作与交接按任务汇总。普通对话的审批请回原会话处理。'}</small>
       {editing && <p role="status">请先完成或取消正在编辑的协作任务。</p>}
       {notice}
       {blocked && <p role="alert">当前仅显示已保存状态，运行结果请重新核实。</p>}
       {queue.incomplete && <p role="alert">部分协作记录不完整，请到任务中心核实。</p>}
-      {tab === '项目' ? <ProjectOverview queue={queue} blocked={blocked} open={open} taskButton={taskButton} /> :
+      {tab === '项目' ? <ProjectOverview queue={queue} blocked={blocked} open={openProject} taskButton={taskButton} /> :
         groups.slice(0, todo ? 1 : groups.length).map(group => group.list.length > 0 && <section key={group.title}>
           <h3>{group.title}</h3>
           {group.list.map(taskButton)}
         </section>)}
-      {tab !== '项目' && (!rows.length || todo && !queue.items.size) && <div className="desk-clear"><CircleCheck />{todo ? '当前没有待处理事项' : '还没有协作任务'}</div>}
+      {tab !== '项目' && (!rows.length || todo && !pending.length) && <div className="desk-clear"><CircleCheck />{todo ? '当前没有待处理事项' : '还没有协作任务或交接待办'}</div>}
     </div>
     <button className="quiet" onClick={() => team()}>查看全部任务 <ArrowUpRight /></button>
   </aside>

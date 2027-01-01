@@ -22,13 +22,13 @@ const displayKey = (name: string) => fold(name || '独立空间')
 export const searchWords = (text: string) => fold(text).match(/\S+/g) ?? []
 
 // 在筛选之前按完整协作队列分组，保证搜索、收件箱和资料库显示同一标记。
-export function teamProjects(queue: Queue) {
+export function teamProjects(queue: Queue, rows: { id: string }[] = queue.teams, titleOf = (task: Task) => task.title) {
   const projects = new Map<string, Project>()
   const titles = new Map<string, Map<string, string[]>>()
-  for (const { id } of queue.teams) {
+  for (const { id } of rows) {
     if (projects.has(id)) continue
     const task = queue.tasks.get(id)!
-    const title = fold(task.title.trim())
+    const title = fold(titleOf(task).trim())
     const name = projectName(task)
     const group = titles.get(title) ?? new Map<string, string[]>()
     const key = displayKey(name)

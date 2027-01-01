@@ -354,3 +354,28 @@ test('岗位提示词不适合交接时明确指出应修改岗位，预览不�
   assert.ok(!panel(w).preview)
   assert.equal(seen.length, 0)
 })
+
+test('从收件箱打开时再次检查来源和交接状态，变更后不能打开旧记录或重发',async t=>{
+  const {w,seen}=await setup(t)
+  await prepare(w)
+  await approve(w)
+  await until(()=>last(w)?.status==='ready')
+  await consult(w,'close')
+  const count=seen.length
+  const {rev,versions}=w.task()
+  const link={inbox:'ready',hash:versions.at(-1).hash,version:versions.length,rev,epoch:w.data.epoch}
+  await consult(w,'open',{...link,epoch:link.epoch-1},/视图已切换/)
+  assert.ok(!panel(w))
+  for(const diff of [{inbox:'unknown'},{inbox:'returned'},{hash:'old'},{rev:rev-1},{version:0}]){
+    await consult(w,'open',{...link,...diff},/交接状态或版本已变化/)
+    assert.ok(!panel(w))
+  }
+  await consult(w,'open',link)
+  assert.equal(panel(w).returning,true)
+  await consult(w,'close')
+  fs.writeFileSync(path.join(w.task().repo.workspace,'change.md'),'更新版本')
+  await consult(w,'open',link,/交接状态或版本已变化/)
+  assert.ok(!panel(w))
+  assert.equal(w.task().handoffStatus,undefined)
+  assert.equal(seen.length,count)
+})
