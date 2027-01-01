@@ -4,6 +4,30 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a28-parallel"></a>
+
+## Cross-project reminders and parallel development
+
+[bd0bc76](https://github.com/iquhe/corvix/commit/bd0bc76414f68ee0845ab96c46e96e8114bb2100) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53168237182) · [#277](https://github.com/iquhe/corvix/issues/277)
+
+**Live development.** Two same-named Corvix checkouts shared a baseline and an isolated scheduler. One team refined interruption reminders and the other prioritized projects needing attention. Cancelling one preview per project started no work. Four subsequent confirmations led to six role runs. The development runs overlapped, as did all four read-only checks. Each project's tester and architect verified the same delivery. All nine selections through the inbox navigation logic reached the intended task. Both projects stayed complete after restart with no new runs.
+
+**Desktop checks.** Computer Use on macOS and offline regression tests on both platforms used synthetic data and a loopback service. These checks are separate from the live handoffs.
+
+1. [Projects](../assets/desk-project-overview.png) lists pending work and exceptions before projects with only running tasks. An expanded exception list stays with its project when a status change reorders the rows.
+2. [Chat reminders](../assets/desk-chat-inbox.png) distinguish a restart, a lost connection and an unconfirmed stop. Other reasons get a generic prompt. A stale request cannot be approved after restart. Returning to the previous chat preserves the draft.
+3. Release a delayed handoff reply after switching to the second project. Only the original task changes. The current conversation stays selected and no panel opens automatically. Viewing and returning issued no additional business requests, decisions, verification commands or patch writes.
+
+The macOS suite passed 1,324 tests and skipped 8 Windows-only tests. The Windows desktop job timed out during installer checks on its first attempt. After rerunning only that job on the same commit, all seven Windows x64 jobs passed, with 192 Node tests passing and 8 skipped. The test engineer and architect independently reviewed the candidate. Live role runs used macOS. Hosted Windows tests were offline and did not cover physical Windows devices or cross-device sync.
+
+```sh
+npm run build
+node --test test/chat-inbox.test.mjs test/project-overview.test.mjs test/handoff-inbox.test.mjs
+node scripts/start.cjs test/chat-inbox.electron.cjs
+node scripts/start.cjs test/project-overview.electron.cjs
+node scripts/start.cjs test/handoff-inbox.electron.cjs
+```
+
 <a id="a28-chat"></a>
 
 ## Approval and recovery reminders for project chats

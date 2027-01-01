@@ -4,6 +4,30 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a28-parallel"></a>
+
+## 跨项目提醒与并行开发验收
+
+[bd0bc76](https://github.com/iquhe/corvix/commit/bd0bc76414f68ee0845ab96c46e96e8114bb2100) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53168237182) · [#277](https://github.com/iquhe/corvix/issues/277)
+
+**真实开发**　从同一基线检出两个同名的 Corvix 仓库，在同一个隔离调度器中复用两组开发、测试和架构岗位。一个项目细分中断提示，另一个调整项目顺序。两个项目各取消一次预览，都没有启动岗位。随后共确认四批、运行六次。开发并行，四个复验岗位也有同时执行的记录。各项目的测试与架构核对同一份交付，均通过。两项目间通过收件箱逻辑定位 9 次，全部命中预期任务。确认验收后重启，两个项目仍为已完成，没有重发。
+
+**桌面演练**　用 Mac Computer Use 和双端离线测试核对以下行为。演练使用合成数据和本机回环，未计入真实交接次数。
+
+1. [项目概览](../assets/desk-project-overview.png)将有待办或异常的项目放在前面。切换项目状态使列表重排，原先展开的异常列表仍属于同一个项目。纯执行项目即使更新较近也排在后面。
+2. [对话提醒](../assets/desk-chat-inbox.png)区分重启、失联与停止未确认。未知原因只显示通用提示。重启后留存的旧申请不能批准。查看后返回原对话，草稿保留。
+3. 选择另一个同名项目后再放行第一项交接答复。答复只更新原任务，不抢走当前会话或自动打开面板。查看和返回没有额外业务请求，没有触发审批、核实或补丁写入。
+
+macOS 全量通过 1,324 项，跳过 8 项 Windows 专项测试。Windows x64 CI 首次执行综合桌面作业时在安装器检查期间超时，原提交单独重跑该作业后 7 项均通过。Node 测试通过 192 项，跳过 8 项。测试开发工程师和技术架构师分别完成独立复核。真实岗位运行在 Mac 上，Windows 使用标准托管运行器做离线回归，未覆盖实体 Windows 设备或跨机同步。
+
+```sh
+npm run build
+node --test test/chat-inbox.test.mjs test/project-overview.test.mjs test/handoff-inbox.test.mjs
+node scripts/start.cjs test/chat-inbox.electron.cjs
+node scripts/start.cjs test/project-overview.electron.cjs
+node scripts/start.cjs test/handoff-inbox.electron.cjs
+```
+
 <a id="a28-chat"></a>
 
 ## 普通项目对话的审批与核实提醒
