@@ -161,11 +161,21 @@ async function run() {
       }
       wc.debugger.attach()
       try {
-        await arrow('ArrowLeft',37,'MoveLeft',4)
-        await guarded()
-        await arrow('ArrowRight',39,'MoveRight',3)
-        await active('开发工程师')
-      } finally { wc.debugger.detach() }
+        // activeElement 只说明页内选中了哪个输入框。后台窗口丢失文档焦点时，方向键不会移动光标。
+        await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
+        await js(()=>document.querySelector('.composer textarea').focus())
+        await see(()=>document.hasFocus() && document.activeElement?.matches('.composer textarea'))
+        for(let i=0;i<3;i++){
+          await arrow('ArrowLeft',37,'MoveLeft',4)
+          await guarded()
+          await arrow('ArrowRight',39,'MoveRight',3)
+          await active('开发工程师')
+        }
+        console.log('光标与咨询候选往返 3 次通过',process.platform)
+      } finally {
+        await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false})
+        wc.debugger.detach()
+      }
       await key('Escape')
       await guarded()
       await edit('请咨询＠测试')
