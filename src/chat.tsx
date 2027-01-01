@@ -773,6 +773,7 @@ function Composer({ m, data, plan, error, mentioned, granted, verifying, blocked
         </button>
       </div>
       <p className="small">
+        {draft.trim() && draft !== unsent?.text && '草稿仅在本窗口保留 · '}
         {!acp && op && !unsent && (queueProblem ? queueProblem + ' · ' : '插话交给当前轮，下一轮只暂存 · ')}
         {acp ? '仅文字 · 不附带项目文件' : access === 'read' ? '只能看代码' : target.kind === 'codex' ? '在沙箱里直接改，越界时来问你' : agent && !agent.commands ? '仅可提出补丁，命令已禁用' : '补丁和命令仍逐次批准'} · 发给 {target.host} · {target.kind === 'codex' ? 'Codex 登录账户' : target.billing || '服务商计费'}
         {used && ` · 已用 ${tokens(used.input, used.estimated)} / ${tokens(used.output, used.estimated)} tokens`}

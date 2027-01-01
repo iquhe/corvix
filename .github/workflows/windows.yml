@@ -229,6 +229,19 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $scratch.FullName -Recurse -Force -ErrorAction Stop
           }
+      - name: 验证交接草稿恢复、迟到回执与关窗保护
+        timeout-minutes: 3
+        run: |
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ("cx-drafts-" + [guid]::NewGuid()))
+          try {
+            $env:TEMP = $env:TMP = $scratch.FullName
+            node scripts/start.cjs test/handoff-draft.electron.cjs --drafts --runner-cleanup
+            if ($LASTEXITCODE) { throw "交接草稿回归失败 $LASTEXITCODE" }
+            node scripts/start.cjs test/window-drafts.electron.cjs --runner-cleanup
+            if ($LASTEXITCODE) { throw "关窗保护回归失败 $LASTEXITCODE" }
+          } finally {
+            Remove-Item -LiteralPath $scratch.FullName -Recurse -Force -ErrorAction Stop
+          }
       - name: 核对答复草稿、独立咨询与接收方隔离
         run: node --test test/reply-draft.test.mjs
       - name: 对比普通协作和工作流的答复与重试窗口

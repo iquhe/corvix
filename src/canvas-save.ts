@@ -25,7 +25,7 @@ async function finishClose() {
     const ok = await Promise.race([done, limit])
     if (!ok && pending.size) {
       if (!window.confirm('画布尚未确认保存。确定放弃未保存的修改并关闭窗口吗？取消可返回画布查看修改、复制文字。')) return
-      window.removeEventListener('beforeunload', beforeClose)
+      window.removeEventListener('beforeunload', beforeClose, { capture: true })
     }
     // 让 Electron 先完成当前这次关闭的取消。期间有新编辑时，下一次关闭仍会经过检查。
     window.setTimeout(() => window.close(), 0)
@@ -56,7 +56,7 @@ export function createCanvasSave(write: Write, status: (state: 'yes' | 'no' | 'b
       rev = reply.rev
     }
     pending.delete(flush)
-    if (!pending.size) window.removeEventListener('beforeunload', beforeClose)
+    if (!pending.size) window.removeEventListener('beforeunload', beforeClose, { capture: true })
     status('yes')
     return true
   }
@@ -79,7 +79,8 @@ export function createCanvasSave(write: Write, status: (state: 'yes' | 'no' | 'b
     change(doc: CanvasDoc) {
       if (want === doc) return
       want = doc
-      if (!pending.size) window.addEventListener('beforeunload', beforeClose)
+      // 先保护画布，再检查窗口草稿。放弃画布后若取消退出，下一次编辑仍需保护。
+      window.addEventListener('beforeunload', beforeClose, { capture: true })
       pending.add(flush)
       status('no')
       clearTimeout(timer)

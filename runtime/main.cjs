@@ -262,7 +262,7 @@ async function start() {
     confirm: release => dialog.showMessageBoxSync(win, {
       type: 'question', buttons: ['更新并重启', '稍后'], defaultId: 1, cancelId: 1,
       message: '安装 Corvix ' + release.version + '（' + release.build + '）？',
-      detail: '请先保存草稿。应用将退出并重新打开，项目和本机数据保留在原处。新版本打开后旧应用移到废纸篓。',
+      detail: '请先保存草稿。更新会丢弃仅在当前窗口保留的草稿，应用将退出并重新打开。项目和本机数据保留在原处，新版本打开后旧应用移到废纸篓。',
     }) === 0,
     commit: commitUpdate,
   })
@@ -516,17 +516,16 @@ else {
   })
   app.on('window-all-closed', () => app.quit())
   let finishing = false
-  app.on('before-quit', event => {
-    if (!updater || swapping) return
-    const pending = updater.close()
-    if (!pending) return
-    event.preventDefault()
-    if (finishing) return
-    finishing = true
-    pending.then(() => app.quit(), () => app.quit())
-  })
-  app.on('will-quit', () => {
-    updater?.close()
+  app.on('will-quit', event => {
+    // before-quit 时用户还可以取消关窗。窗口真正关闭后才停止更新器并等下载清理完成。
+    const pending = updater?.close()
+    if (!swapping && pending) {
+      event.preventDefault()
+      if (finishing) return
+      finishing = true
+      pending.then(() => app.quit(), () => app.quit())
+      return
+    }
     const apply = pendingLocation && allowSwitch()
     if (worker?.connected) worker.disconnect()
     if (apply) {

@@ -3,18 +3,23 @@ import { useEffect, useRef, useState } from 'react'
 // 表单草稿只留在当前窗口：离开页面、返回或取消后再打开，接着填。保存成功或用户清空才丢掉，关掉应用就没有了。
 const drafts = new Map<string, unknown>()
 
+// 有异步回执的表单使用不可变快照。用户随后输入相同文字也属于新的草稿。
+export const readDraft = <T,>(key: string) => drafts.get(key) as T | undefined
+export const rememberDraft = <T,>(key: string, value: T) => { drafts.set(key, value) }
+export const hasDrafts = (prefix: string) => Array.from(drafts.keys()).some(key => key.startsWith(prefix))
+
 // value 是现在填的内容，initial 是没动过时的样子；没改过就不留草稿。
 export function useFormDraft<T>(key: string, value: T, initial: T) {
   const now = JSON.stringify(value)
   const first = useRef(JSON.stringify(initial))
   useEffect(() => {
     if (now === first.current) drafts.delete(key)
-    else drafts.set(key, JSON.parse(now))
+    else rememberDraft(key, JSON.parse(now))
   }, [key, now])
 }
 // 打开表单时取一次。restored 用来提示用户这是上次没填完的。
 export function useSavedDraft<T>(key: string) {
-  const [saved, set] = useState(() => drafts.get(key) as T | undefined)
+  const [saved, set] = useState(() => readDraft<T>(key))
   return { saved, forget: () => { drafts.delete(key); set(undefined) } }
 }
 export const dropDraft = (key: string) => void drafts.delete(key)

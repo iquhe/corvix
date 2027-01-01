@@ -63,7 +63,7 @@ async function desktop({ runtime, install, packaged }, args, hooks = {}) {
   // 画布的专用地址必须在就绪之前登记，就绪之后才能接请求，顺序反了真实的 Electron 会报错。
   const steps = []
   const app = {
-    isPackaged: packaged, on: noop, setPath: noop, setAppLogsPath: noop, enableSandbox: noop,
+    isPackaged: packaged, on: hooks.on ?? noop, quit: hooks.quit ?? noop, setPath: noop, setAppLogsPath: noop, enableSandbox: noop,
     commandLine: { appendSwitch: noop }, requestSingleInstanceLock: () => true,
     whenReady: () => ({ then: (start) => { steps.push('ready'); ready = start() } }), getVersion: () => 'fixture',
   }
@@ -97,7 +97,8 @@ async function desktop({ runtime, install, packaged }, args, hooks = {}) {
   }
   const file = path.join(runtime, 'main.cjs')
   const local = createRequire(file)
-  const load = (id) => id === 'node:os' ? { homedir: () => path.dirname(install) } : id === 'electron' ? electron : id === 'node:child_process' ? transport : id === './account.cjs' && hooks.mock ? hooks.mock : local(id)
+  const load = (id) => id === 'node:os' ? { homedir: () => path.dirname(install) } : id === 'electron' ? electron : id === 'node:child_process' ? transport : id === './account.cjs' && hooks.mock ? hooks.mock :
+    id === './updates.cjs' && hooks.updater ? { desktop: () => hooks.updater } : local(id)
   const execPath = path.join(install, 'Example.app/Contents/MacOS/Example')
   const run = compileFunction(read(file), ['require', '__dirname', 'process', 'setTimeout'])
   run(load, runtime, { argv: [execPath, ...args], execPath, env: hooks.env, umask: noop }, hooks.worker ? setTimeout : noop)
@@ -106,6 +107,27 @@ async function desktop({ runtime, install, packaged }, args, hooks = {}) {
   assert.deepEqual(steps, ['register corvix-media', 'ready', 'handle corvix-media'])
   return launch
 }
+
+test('取消关窗不关闭更新器，确认退出时等待下载清理再断开调度器', async t => {
+  const events = new EventEmitter()
+  const worker = Object.assign(new EventEmitter(), { connected: true, stderr: new EventEmitter() })
+  const records = []
+  worker.disconnect = () => records.push('disconnect')
+  let finish
+  let pending = new Promise(resolve => { finish = resolve })
+  const updater = { close() { records.push('close'); return pending } }
+  const event = { preventDefault() { records.push('prevent') } }
+  const quit = () => events.emit('will-quit', event)
+  await desktop(setup(t), options(''), { worker, env:{}, updater, quit, on: events.on.bind(events) })
+  events.emit('before-quit', event)
+  assert.deepEqual(records, [])
+  quit()
+  assert.deepEqual(records, ['close','prevent'])
+  pending = null
+  finish()
+  await Promise.resolve()
+  assert.deepEqual(records, ['close','prevent','close','disconnect'])
+})
 
 test('技能 peek 经过桌面主进程仍保留相对路径，导入导出路径不信任页面', async (t) => {
   const worker = Object.assign(new EventEmitter(), { connected: true, stderr: new EventEmitter() })

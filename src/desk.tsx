@@ -196,7 +196,7 @@ export function Assistant({ queue, team, value, change, plan, open, visit, block
       <button disabled={blocked} onClick={() => { if (!value) change('请实现以下需求，并安排测试和架构复验。\n'); input.current?.focus() }}><CodeXml />开始研发任务</button>
       <button disabled={blocked} onClick={() => { if (!value) change('只读复核当前变更，检查回归风险。'); input.current?.focus() }}><FileCheck2 />复核一组变更</button>
     </div>}
-    <small><ShieldCheck />先核对岗位、材料与权限，确认后再派发。</small>
+    <small><ShieldCheck />{value.trim() ? '草稿仅在本窗口保留，确认后再派发。' : '先核对岗位、材料与权限，确认后再派发。'}</small>
   </div>
 }
 

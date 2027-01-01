@@ -41,6 +41,8 @@ dialog:has(.ho-frame) { width: min(870px, 94vw); padding: 22px 24px; overflow: a
 .ho-progress { text-align: center; padding: 40px 20px }
 .ho-progress svg { width: 28px; height: 28px; color: var(--muted) }
 .ho-progress h3 { justify-content: center; margin-top: 14px }
+.ho-draft { display: inline-flex; gap: 6px; align-items: center }
+.ho-draft .ho-discard { padding: 2px 6px; font-size: inherit; min-height: 28px }
 .ho-footer { margin-top: 18px; border-top: var(--line); padding-top: 16px }
 @media (max-width: 820px) {
   dialog:has(.ho-frame) { padding: 16px }

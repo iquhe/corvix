@@ -6,6 +6,12 @@ const path = require('node:path')
 const { setTimeout: wait } = require('node:timers/promises')
 const { app, BrowserWindow, ipcMain, session } = require('electron')
 
+const runner = process.argv.includes('--runner-cleanup')
+if (runner) {
+  assert.equal(process.platform,'win32')
+  assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted')
+  assert.match(path.basename(os.tmpdir()),/^cx-drafts-[a-f0-9-]{36}$/i)
+}
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-handoff-'))
 for (const key of ['userData', 'sessionData', 'crashDumps']) app.setPath(key, dir)
 app.setAppLogsPath(dir)
@@ -13,7 +19,7 @@ app.commandLine.appendSwitch('disable-background-networking')
 app.commandLine.appendSwitch('use-mock-keychain')
 app.enableSandbox()
 app.on('window-all-closed', () => {})
-process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+if (!runner) process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
 
 async function check(theme, stage) {
   const small = theme === 'ink'
@@ -85,6 +91,89 @@ async function check(theme, stage) {
     }
     await wc.insertText(note)
     await until(() => run(text => document.querySelector('#ho-note').value === text, note))
+    if (stage === 'receiver') {
+      const other={...target,id:'arch',name:'架构岗',bind:'second'}
+      post({data:{...data,serial:2,handoff:{...handoff,targets:[target,other]}}})
+      await until(()=>run(()=>document.querySelectorAll('.ho-grid input[type=radio]').length===2))
+      await run(()=>document.querySelectorAll('.ho-grid input[type=radio]')[1].click())
+      await frame()
+      assert.equal(await run(()=>document.querySelector('.ho-grid input[type=checkbox]').checked),false)
+      assert.equal((await fields()).value,note)
+      await click('.ho-grid input[type=checkbox]')
+      post({data:{...data,serial:3,handoff:{...handoff,targets:[target,{...other,model:'changed'}]}}})
+      await frame()
+      post({data:{...data,serial:4,handoff:{...handoff,targets:[target,other]}}})
+      await frame()
+      assert.equal(await run(()=>document.querySelectorAll('.ho-grid :checked').length),0)
+      assert.equal((await fields()).value,note)
+      assert.deepEqual(commands,[])
+      return
+    }
+    if (stage.startsWith('receipt-')) {
+      await click(primary)
+      await until(()=>commands.length===1)
+      post({id:commands[0].id,data:{...data,serial:2,handoff:{...handoff,preview}}})
+      await until(()=>run(()=>!!document.querySelector('.ho-scroll pre')))
+      await click(primary)
+      await until(()=>commands.length===2)
+      const row={...item,id:preview.id,text:preview.text,status:'ready'}
+      if(stage==='receipt-wrong') row.id='other'
+      if(stage==='receipt-failed') row.status='failed'
+      if(stage==='receipt-stale') row.version=2
+      if(stage==='receipt-late'){
+        // 同一任务重新打开并改写后，旧回执不能删除新稿。
+        post({data:{...data,serial:3,handoff:undefined}})
+        await until(()=>run(()=>!document.querySelector('#ho-note')&&!document.querySelector('dialog')))
+        post({data:{...data,serial:4}})
+        await until(()=>run(()=>!!document.querySelector('#ho-note')))
+        await fields()
+        await wc.insertText(note+'新稿')
+      }
+      post({id:commands[1].id,error:stage==='receipt-error'?'拒绝批准':undefined,
+        data:{...data,serial:5,handoff:{...handoff,records:[row],total:1}}})
+      await until(()=>run(()=>!!document.querySelector('.ho-toolbar button')))
+      assert.equal((await fields()).value,stage==='receipt-late'?note+'新稿':note)
+      assert.deepEqual(commands.map(c=>c.action),['prepare','approve'])
+      return
+    }
+    if (stage.endsWith('restore')) {
+      let serial=1
+      const change=async (h,id,error)=>{
+        post({data:{...data,serial:++serial,handoff:h},id,error})
+        await frame()
+      }
+      const picks=()=>run(()=>Array.from(document.querySelectorAll('.ho-grid input'),x=>x.checked))
+      const selected=await picks()
+      await click(close)
+      await until(()=>commands.length===1)
+      await change(undefined,commands[0].id)
+      await change({...handoff,task:'other'})
+      assert.equal((await fields()).value,'','换任务不带入交接说明')
+      await change({...handoff,returning:!returning,records:[item]})
+      assert.equal((await fields()).value,'','交接与交回互不带入')
+      if (returning) {
+        await change({...handoff,records:[{...item,id:'another'}]})
+        assert.equal((await fields()).value,'','不同交回记录不得沿用')
+      }
+      await change(handoff)
+      assert.equal((await fields()).value,note,'关面板重开同一任务应恢复说明')
+      assert.deepEqual(await picks(),selected)
+      assert.equal(await run(()=>!!document.querySelector('.ho-route pre')),false)
+      const changed={...handoff,version:2,hash:'b',rev:2}
+      await change(changed)
+      assert.equal((await fields()).value,note)
+      assert.ok((await picks()).every(x=>!x))
+      assert.match(await run(()=>document.querySelector('.ho-frame [role=status]').textContent),/版本/)
+      await change(handoff)
+      assert.ok((await picks()).every(x=>!x),'旧选择不能随版本回退复活')
+      await click('.ho-discard')
+      assert.equal((await fields()).value,'')
+      await change(undefined)
+      await change(handoff)
+      assert.equal((await fields()).value,'')
+      assert.deepEqual(commands.map(c=>c.action),['close'])
+      return
+    }
     if (paste) {
       await click(primary)
       await until(() => commands.length === 1)
@@ -122,12 +211,19 @@ async function check(theme, stage) {
       await until(() => run(() => document.querySelector('.ho-scroll pre')?.textContent === '预览稿'))
       await click(primary)
       await until(() => commands.length === 2)
-      const failed = { ...item, id: 'next', status: 'failed', error: '服务返回 HTTP 500' }
-      post({ id: commands[1].id, data: { ...data, serial: 6, handoff: { ...handoff, rev: 5, rows, targets, returning: false, records: [failed], total: 1 } } })
-      await until(() => run(() => !document.querySelector('.ho-scroll pre') || !!document.querySelector('.ho-records')))
+      // 调度器用预览号建立发送记录，交回则在原记录上写入结果。不能把无关失败当作成功。
+      const receipt = returning ? { ...item, status:'returned', result:{text:preview.text} } :
+        { ...item, id:preview.id, status:'sending', text:preview.text }
+      const sent = { ...handoff, rev:5, rows, targets, returning:false, records:[receipt], total:1 }
+      post({ id: commands[1].id, data: { ...data, serial:6, handoff:sent } })
+      await until(() => run(() => !!document.querySelector('.ho-progress,.ho-records')))
       if (returning) await click('.ho-toolbar button')
+      else post({data:{...data,serial:7,handoff:{...sent,records:[{...receipt,status:'failed',error:'服务返回 HTTP 500'}]}}})
       await until(() => run(() => !!document.querySelector('#ho-note')))
       assert.equal((await fields()).value, '')
+      post({data:{...data,serial:8,handoff:{...handoff,rev:6,rows,targets}}})
+      await frame()
+      assert.equal((await fields()).value, '', '回到原方向也不能恢复已确认的草稿')
       return
     }
     const expected = []
@@ -214,8 +310,9 @@ app.whenReady().then(async () => {
   session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !['file:', 'data:'].includes(new URL(d.url).protocol) }))
   ipcMain.handle('account', () => ({}))
   const failed = []
-  for (const theme of ['blade', 'ink']) for (const stage of [
-    'edit', 'back', 'back-history', 'pending', 'preview', 'back-preview', 'approve', 'back-approve', 'outage', 'outage-pending', 'reject', 'cancel',
+  const recovery = ['restore','back-restore','receiver','receipt-wrong','receipt-failed','receipt-error','receipt-stale','receipt-late']
+  for (const theme of ['blade', 'ink']) for (const stage of process.argv.includes('--drafts') ? recovery : [
+    ...recovery,'edit', 'back', 'back-history', 'pending', 'preview', 'back-preview', 'approve', 'back-approve', 'outage', 'outage-pending', 'reject', 'cancel',
     'paste', 'back-paste', 'revise', 'back-revise',
   ]) {
     try {

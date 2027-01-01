@@ -18,6 +18,7 @@ import { PlanAdvice, type PlanDraft } from './plan-advice'
 import { TaskCenter, TeamNotice, type CenterLaunch } from './task-center'
 import { inboxTarget, matchesInbox, taskQueue, type InboxTarget } from './task-queue'
 import { HandoffButton, HandoffCenter } from './handoff'
+import { settleHandoff } from './handoff-draft'
 import { AgentCenter } from './agent-center'
 import { mark, Sidebar, type Destination, type Page, type Launch } from './sidebar'
 import { Assistant, DeliveryLibrary, InboxPanel, Palette, TitleBar, Tools, UsagePanel, type Inspector } from './desk'
@@ -25,7 +26,7 @@ import { Avatar } from './avatar'
 import { settleDraft } from './chat-drafts'
 import { applyPendingPick, pickSkill, SkillsPage, useLibrary, type PendingPick, type Pick } from './skills'
 import { CanvasPage, useBoards } from './canvas'
-import { flushAll } from './canvas-save'
+import { DraftExit } from './draft-exit'
 import { activeApproval, modelsOf, type Task, type Data, type Live, type Model, type Command } from './model'
 import logo from '../docs/assets/corvix-logo-origami-light.svg'
 import './tokens.css'
@@ -110,7 +111,6 @@ function App() {
   const [carry, setCarry] = useState<PendingPick>()
   const library = useLibrary(data?.selected ?? null, !!data && !lost)
   const boards = useBoards(!!data)
-  useEffect(() => window.workbench.onCanvasFlush?.(flushAll), [])
   const latest = useRef({ serial: 0, epoch: 0, request: '' })
   // 只消费本次创建命令的成功回执，其他任务的切换和刷新不能接走技能。
   const creatingWith = useRef<{ id: string; pick: PendingPick } | null>(null)
@@ -137,6 +137,7 @@ function App() {
     const stream = liveReplies(setLive)
     const unbind = window.workbench.subscribe((msg) => {
       if (msg.lost) {
+        settleHandoff()
         stream.update()
         creatingWith.current = null
         creatingProject.current = null
@@ -152,6 +153,7 @@ function App() {
       const request = creatingProject.current
       const reply = request?.id === msg.id ? request : null
       const current = d && d.serial > latest.current.serial && !d.outage
+      if (msg.id) settleHandoff(msg.id, current && !msg.error ? d : undefined)
       const pick = picking.current
       // 等选择命令自己的新投影，不能把旧任务的输入框和批准按钮当成目标任务。
       const picked = pick && (pick.id === msg.id || d?.outage)
@@ -656,7 +658,7 @@ function App() {
         <PlanAdvice data={data} goal="" send={send} disabled={!!failure} submitted={() => {}} apply={() => {}} />
       </Modal>}
       {switching && <Modal title="正在打开任务" close={undefined}><p role="status">正在核对选中的任务和版本…</p></Modal>}
-      {handoff && <HandoffCenter key={handoff.task} h={handoff} send={send} error={failure || error} blocked={!!failure}
+      {handoff && <HandoffCenter key={handoff.task} h={handoff} source={tasks.find(x => x.id === handoff.task)?.repo.source} send={send} error={failure || error} blocked={!!failure}
         dismiss={lost ? () => keepHandoff(undefined) : undefined} />}
       {creating === 'task' && (
         <NewTask {...project} />
@@ -665,6 +667,7 @@ function App() {
           {...project}
           from={from}
         />}
+      <DraftExit data={data} goal={goal} installing={updates?.phase === 'installing'} />
       {configuring && <SettingsPage updates={updates} data={data} send={send} lost={lost} initialTab={configuring.tab} cliId={configuring.cliId}
         mediaFirst={configuring.mediaFirst} error={error} close={() => configure(undefined)}
         useHere={!!configuring.chat && configuring.chat === t?.id && configuring.epoch === data.epoch && standard && !workspace &&

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { ArrowLeftRight, ArrowRight, Check, ChevronLeft, FileText, History, Inbox, LockKeyhole, Send } from 'lucide-react'
 import type { Command, Task } from './model'
 import { money, tokens, type Usage } from './usage'
 import { Modal } from './views'
+import { readDraft } from './form-drafts'
+import { emptyHandoff, handoffKey, keyOf, reconcile, saveHandoff, trackHandoff, type HandoffDraft } from './handoff-draft'
 
 const groups = { goal: '任务与目标', done: '已完成', open: '待核实', file: '文件变更 · 仅路径与状态', reply: '接手方答复' }
 const labels = { sending: '等待答复', ready: '待交回', returned: '已交回', unknown: '结果未知', failed: '请求失败', archived: '已归档' }
@@ -19,9 +21,8 @@ export type Exchange = {
   rows: { id: string; group: keyof typeof groups; text: string }[]
   preview?: { id: string; target?: Target; text: string; body?: string; bytes: number }
 }
-type Props = { h: Exchange; send: Command; error: string; blocked: boolean; dismiss?: () => void }
+type Props = { h: Exchange; source?: string; send: Command; error: string; blocked: boolean; dismiss?: () => void }
 type Submit = (action: string, fields?: Record<string, unknown>, after?: () => void) => void
-const keyOf = (a: Target) => [a.id, a.rev, a.bind].join('/')
 
 export function HandoffButton({ task, send, disabled }: { task: Task; send: Command; disabled: boolean }) {
   const status = task.handoffStatus
@@ -53,7 +54,8 @@ function Records({ items, total, more, off }: { items: Item[]; total: number; mo
   </div>
 }
 
-export function HandoffCenter({ h, send, error, blocked, dismiss }: Props) {
+export function HandoffCenter({ h, source = '', send, error, blocked, dismiss }: Props) {
+  const draftKey = handoffKey(h, source)
   const [busy, wait] = useState(false)
   const unsub = useRef<(() => void) | null>(null)
   useEffect(() => () => unsub.current?.(), [])
@@ -76,6 +78,7 @@ export function HandoffCenter({ h, send, error, blocked, dismiss }: Props) {
       wait(false)
       if (!m.lost && !m.error && !m.data?.outage) after?.()
     })
+    trackHandoff(id, action, h, draftKey)
     send('handoff', { ...fields, id, action, task: h.task })
   }
   return <Modal title="双向交接中心" close={dismiss ?? (() => submit('close'))}>
@@ -83,25 +86,33 @@ export function HandoffCenter({ h, send, error, blocked, dismiss }: Props) {
       <div className="ho-breadcrumb"><span>{h.title}</span><code>v1.{h.version} · {h.hash?.slice(0, 10)}</code></div>
       {error && <div role="alert">{error}</div>}
       {h.notice && !error && <p className="conflict">{h.notice}</p>}
-      {/* 工作树里存一个文件、别的岗位答复一次，来源版本就会变。表单只跟着任务走，不能因此清空。 */}
-      <Workspace key={h.task} h={h} submit={submit} off={busy || blocked} blocked={blocked} />
+      <Workspace key={draftKey} draftKey={draftKey} h={h} submit={submit} off={busy || blocked} blocked={blocked} />
     </div>
   </Modal>
 }
 
-function Workspace({ h, submit, off, blocked }: { h: Exchange; submit: Submit; off: boolean; blocked: boolean }) {
+function Workspace({ h, draftKey, submit, off, blocked }: { h: Exchange; draftKey: string; submit: Submit; off: boolean; blocked: boolean }) {
   const item = h.records[0]
   const [history, show] = useState(item?.status === 'returned')
   // 结束确认只对当时那条记录有效。
   const [asked, ask] = useState('')
   const current = item ? item.id + ':' + item.status : ''
   const archive = !!asked && asked === current
-  const [receiver, choose] = useState('')
-  const [note, write] = useState('')
-  // 连同当时看到的内容一起记：来源变化后，内容不一样的材料不能沿用原来的勾选。
-  const [picked, select] = useState<{ id: string; text: string }[]>([])
-  const valid = (x: { id: string; text: string }) => h.rows.some((r) => r.id === x.id && r.text === x.text)
-  const ids = picked.filter(valid).map((x) => x.id)
+  const [, redraw] = useReducer(n => n + 1, 0)
+  const saved = readDraft<HandoffDraft>(draftKey)
+  const [restored, mark] = useState(!!saved)
+  const draft = saved && !blocked ? reconcile(saved, h) : saved ?? emptyHandoff(h)
+  const { receiver, note, picked } = draft
+  const ids = picked.map(x => x.id)
+  useLayoutEffect(() => {
+    // 一旦失效就撤销选择，旧值随后再次出现也不能恢复勾选。
+    if (saved && saved !== draft && readDraft(draftKey) === saved) saveHandoff(draftKey, draft)
+  }, [draftKey, saved, draft])
+  function edit(change: Partial<HandoffDraft>) {
+    saveHandoff(draftKey, { ...draft, ...change })
+    mark(false)
+    redraw()
+  }
   const target = h.targets.find((a) => keyOf(a) === receiver)
   const p = h.preview
   const back = h.returning
@@ -112,9 +123,13 @@ function Workspace({ h, submit, off, blocked }: { h: Exchange; submit: Submit; o
       <textarea id="ho-note" value={note} readOnly />
     </>}
   </>
-  const toggle = ({ id, text }: { id: string; text: string }) => select((old) =>
-    ids.includes(id) ? old.filter((x) => x.id !== id && valid(x)) : [...old.filter((x) => x.id !== id && valid(x)), { id, text }])
-  const lost = [picked.length > ids.length && (picked.length - ids.length) + ' 项材料的内容', receiver && !target && !back && '接手岗位的设置'].filter(Boolean)
+  const toggle = (row: Exchange['rows'][number]) => edit({
+    picked: ids.includes(row.id) ? picked.filter(x => x.id !== row.id) : [...picked, row], notice: undefined,
+  })
+  const choose = (next: string) => {
+    if (receiver && receiver !== next && picked.length) edit({ receiver: next, picked: [], notice: '已更换接手岗位，请重新选择材料。' })
+    else edit({ receiver: next, notice: undefined })
+  }
   const incoming = item?.status === 'sending' || item?.status === 'unknown'
   const longNote = note.length > 1200
   const complete = !longNote && (back ? !!ids.length : !!target && (!!ids.length || !!note.trim()))
@@ -136,9 +151,6 @@ function Workspace({ h, submit, off, blocked }: { h: Exchange; submit: Submit; o
     </div>
     <div className="ho-footer"><button disabled={off} onClick={() => submit('cancel', { preview: p.id })}><ChevronLeft />取消预览</button>
       <button className="primary" disabled={off} onClick={() => submit('approve', { preview: p.id }, () => {
-        write('')
-        select([])
-        choose('')
         show(!p.target)
       })}>
         {p.target ? <><Send />仅批准本次发送</> : <><Check />确认交回</>}
@@ -161,7 +173,7 @@ function Workspace({ h, submit, off, blocked }: { h: Exchange; submit: Submit; o
         <p>{item.error || '仅发送了已确认的材料。关闭面板后仍可回来查看答复。'}</p>
         {item.status === 'unknown' && <p>请先向服务商核实结果与账单。归档不会重试，也不会撤销已经发出的请求。</p>}
       </div> : !h.blocked && <>
-      {lost.length > 0 && <p className="conflict" role="status">{lost.join('和')}有变化，请重新选择。已写的{back ? '备注' : '说明'}还在。</p>}
+      {draft.notice && <p className="conflict" role="status">{draft.notice}{note && '已写的文字还在。'}</p>}
       <div className="ho-grid">
         <section className="ho-scroll">
           <h3>{back ? '选择交回内容' : '选择交接材料'}<small>已选 {ids.length} / {h.rows.length}</small></h3>
@@ -184,16 +196,20 @@ function Workspace({ h, submit, off, blocked }: { h: Exchange; submit: Submit; o
             <p>只使用岗位提示词和所选材料。不会带入聊天历史、文件正文或技能。CLI 岗位暂不可接手。</p></>}
           <h3><label htmlFor="ho-note">{back ? '交回备注' : '补充说明'}</label><small>{note.length} / 1200</small></h3>
           <textarea id="ho-note" value={note} readOnly={off} aria-invalid={longNote} aria-describedby={longNote ? 'ho-note-limit' : undefined}
-            placeholder={back ? '可选，写下你的核对意见' : '例如，请核对历史订单为空时的处理方式'} onChange={(e) => write(e.target.value)} />
+            placeholder={back ? '可选，写下你的核对意见' : '例如，请核对历史订单为空时的处理方式'} onChange={(e) => edit({ note:e.target.value })} />
           {longNote && <p id="ho-note-limit" className="conflict" role="alert">请将{back ? '交回备注' : '补充说明'}缩短到 1200 个字符以内再预览。</p>}
         </section>
       </div></>}
       {archive && <p className="conflict">结束后保留记录，不会自动交回或重试。</p>}
       <div className="ho-footer">
         {archive ? <><button onClick={() => ask('')}>取消</button>
-          <button disabled={off} onClick={() => submit('archive', { record: item.id, confirm: true }, () => { write(''); select([]) })}>已核实，确认归档</button></> :
+          <button disabled={off} onClick={() => submit('archive', { record: item.id, confirm: true })}>已核实，确认归档</button></> :
           <>{(back || item?.status === 'unknown') ? <button className="quiet" disabled={off} onClick={() => ask(current)}>结束本次交接</button>
             : <small>{incoming ? '等待服务返回' : '仅在你批准后发送'}</small>}
+            {!incoming && !h.blocked && saved && <small className="ho-draft">
+              {restored ? '已恢复本窗口草稿' : '草稿仅在本窗口保留'}
+              <button type="button" className="quiet ho-discard" disabled={off} onClick={() => edit(emptyHandoff(h))}>放弃草稿</button>
+            </small>}
             {!incoming && !h.blocked && <button className="primary" disabled={off || !complete} onClick={prepare}>
               {back ? '预览交回' : '预览交接'}<ArrowRight />
             </button>}</>}
