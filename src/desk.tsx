@@ -11,7 +11,7 @@ import { inboxTarget, type taskQueue } from './task-queue'
 import { inboxTitle, type HandoffTarget, type InboxRow } from './handoff-inbox'
 import { inboxDescription } from './task-inbox'
 import { extraTeams, matchTask, paletteLimit, projectName, searchWords, teamProjects, type Project } from './palette-search'
-import { columns, projectOverview, type Column } from './project-overview'
+import { columns, inboxProjects, projectOverview, type Column } from './project-overview'
 import { inboxProgress } from './inbox-progress'
 import { money, tokens, totalMoney, totalTokens, type Usage } from './usage'
 
@@ -202,10 +202,10 @@ export function Assistant({ queue, team, value, change, plan, open, visit, block
 }
 
 
-function ProjectOverview({ queue, blocked, open, taskButton }: {
-  queue: Queue; blocked: boolean; open: (id: string) => void; taskButton: (row: InboxRow) => ReactNode
+function ProjectOverview({ queue, projects, blocked, open, taskButton }: {
+  queue: Queue; projects: Map<string, Project>; blocked: boolean; open: (id: string) => void; taskButton: (row: InboxRow) => ReactNode
 }) {
-  const rows = useMemo(() => projectOverview(queue), [queue])
+  const rows = useMemo(() => projectOverview(queue, projects), [queue, projects])
   const [expanded, expand] = useState<{ key: string; column: Column }>()
   const listRef = useRef<HTMLElement>(null)
   const selected = expanded && rows.find(row => row.key === expanded.key)?.[expanded.column]
@@ -249,7 +249,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
   const [tab, filter] = useState<'全部' | '待我处理' | '项目'>('全部')
   const todo = tab === '待我处理'
   const { rows, pending } = queue.inbox
-  const projects = useMemo(() => teamProjects(queue, rows, t => inboxTitle(t, queue.inbox.byId.get(t.id)?.handoff)), [queue, rows])
+  const projects = useMemo(() => inboxProjects(queue), [queue])
   const rest = rows.filter(t => t.priority === undefined)
   const groups = [
     { title: '需要你处理', list: pending },
@@ -278,7 +278,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
     const action = queue.items.get(id)
     const title = inboxTitle(t, handoff)
     const reason = handoff?.status === 'unknown' ? '交接结果未知' : '待交回'
-    if (handoff && !action) return <button key={id} disabled={blocked} className="inbox-handoff" onClick={() => open(id, handoff)}>
+    if (handoff && !view) return <button key={id} disabled={blocked} className="inbox-handoff" onClick={() => open(id, handoff)}>
       <div><span className="badge yellow">{reason}</span><small>v1.{handoff.version}</small></div>
       <b>{title}<ProjectHint project={project} /></b>
       <span className="inbox-people">{handoff.status === 'unknown' ? '核实结果与账单' : '查看接手方答复'}<ArrowUpRight /></span>
@@ -303,7 +303,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
     if (!handoff) return button
     return <div key={id} className="inbox-pair">
       {button}
-      <button disabled={blocked} className="inbox-handoff" aria-label={title + ' · ' + reason} onClick={() => open(id, handoff)}>
+      <button disabled={blocked} className="inbox-handoff" aria-label={[title, project?.name || '独立空间', project?.code && '#' + project.code, reason].filter(Boolean).join(' · ')} onClick={() => open(id, handoff)}>
         <span className="inbox-people">{reason} · 查看交接<ArrowUpRight /></span>
       </button>
     </div>
@@ -319,7 +319,7 @@ export function InboxPanel({ queue, team, openHandoff, close, blocked, notice }:
       {notice}
       {blocked && <p role="alert">当前仅显示已保存状态，运行结果请重新核实。</p>}
       {queue.incomplete && <p role="alert">部分协作记录不完整，请到任务中心核实。</p>}
-      {tab === '项目' ? <ProjectOverview queue={queue} blocked={blocked} open={openProject} taskButton={taskButton} /> :
+      {tab === '项目' ? <ProjectOverview queue={queue} projects={projects} blocked={blocked} open={openProject} taskButton={taskButton} /> :
         groups.slice(0, todo ? 1 : groups.length).map(group => group.list.length > 0 && <section key={group.title}>
           <h3>{group.title}</h3>
           {group.list.map(taskButton)}

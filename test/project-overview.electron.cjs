@@ -54,6 +54,16 @@ async function run() {
     webPreferences:{preload:path.resolve(__dirname,'../runtime/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
   const wc=win.webContents
   const data=samples(), selected=[], unexpected=[]
+  function pairedTasks() {
+    // 两个同名项目，协作没有待批项时也应该分别保留任务与交接入口。
+    Object.assign(data.teams[0],{status:'执行中',stage:'',label:'开发进行中'})
+    for(const i of [0,3]) {
+      const task=data.tasks[i]
+      Object.assign(task,{mode:'chat',handoffStatus:'ready'})
+      task.repo.source=i===0?'/extra/门店':'/demo/门店'
+    }
+  }
+  if(manual && process.argv.includes('--handoff-pairs'))pairedTasks()
   const post = id => wc.send('projection',{id,data:{...data,serial:++data.serial}})
   ipcMain.handle('account',()=>({}))
   ipcMain.on('command',(e,r)=>{
@@ -66,8 +76,9 @@ async function run() {
       data.epoch++
       return post(r.id)
     }
-    if(r.type==='handoff' && r.task===data.tasks[0].id && r.action==='open' && r.inbox==='ready'){
-      const source=data.tasks[0]
+    if(r.type==='handoff' && r.action==='open' && r.inbox==='ready'){
+      const source=data.tasks.find(t=>t.id===r.task)
+      assert.ok(source?.handoffStatus==='ready' && data.selected===source.id)
       const record={id:'handoff-1',version:1,hash:'v1',status:'ready',stale:false,title:'测试工程师',at:1,text:'内部说明'}
       data.handoff={task:source.id,title:source.title,rev:source.rev,version:1,hash:'v1',records:[record],total:1,
         returning:true,targets:[],rows:[{id:'r1',group:'reply',text:'样例答复'}],closed:false,blocked:''}
@@ -184,13 +195,38 @@ async function run() {
       await click('dialog [aria-label=关闭]')
       await see(()=>!!document.querySelector('.tc-item[aria-current]')&&!document.querySelector('dialog'))
       assert.ok(await js(()=>document.querySelector('.tc-item[aria-current]').innerText.includes('核对退款明细')))
+      pairedTasks()
+      post()
+      await click('[aria-label=收件箱]')
+      const cards=()=>js(()=>[...document.querySelectorAll('.inbox-pair')].map(el=>[
+        el.querySelector('.badge').textContent,el.querySelector('bdi').textContent,el.querySelectorAll('button').length]))
+      const expected=[['执行中','门店 · 2',2],['失败','门店 · 1',2]]
+      await see(()=>document.querySelectorAll('.inbox-pair').length===2)
+      assert.deepEqual(await cards(),expected)
+      await click('.desk-inbox nav button:nth-child(2)')
+      assert.deepEqual(await cards(),expected)
+      await click('.inbox-pair > button:first-child')
+      await see(()=>!!document.querySelector('.tc-item[aria-current]')&&!document.querySelector('.desk-inbox'))
+      assert.equal(selected.at(-1),data.tasks[0].id)
+      assert.equal(data.handoff,undefined)
+      await click('[aria-label=收件箱]')
+      await click('.desk-inbox nav button:last-child')
+      await see(s=>!!document.querySelector(s),cell('门店 · 2','待处理'))
+      await click(cell('门店 · 1','待处理'))
+      await see(()=>!!document.querySelector('.project-group .inbox-pair'))
+      assert.deepEqual(await cards(),expected.slice(1))
+      await click('.project-group .inbox-handoff')
+      await see(()=>!!document.querySelector('.ho-grid'))
+      assert.equal(selected.at(-1),data.tasks[3].id)
+      await click('dialog [aria-label=关闭]')
+      await see(()=>!document.querySelector('dialog'))
       await click('[aria-label=收件箱]')
       await click('.desk-inbox nav button:last-child')
       await see(s=>!!document.querySelector(s),cells)
       wc.send('projection',{lost:true})
       await see(s=>[...document.querySelectorAll(s)].every(b=>b.disabled),cells)
-      await click(cell('门店','待处理'))
-      assert.equal(selected.length,6)
+      await click(cell('门店 · 2','待处理'))
+      assert.equal(selected.length,8)
     }
     assert.deepEqual(unexpected,[])
     console.log('项目概览窗口检查完成',process.platform,'定位次数',selected.length,'意外命令',unexpected.length)

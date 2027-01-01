@@ -86,7 +86,7 @@ test('打开交接的第二次回执必须来自原任务、当前记录且没�
   }
 })
 
-test('同任务只渲染一处标题，原审批和交接各有只读入口，路径不能进入提醒',async()=>{
+async function inboxRenderer() {
   const out=await build({
     stdin:{resolveDir:path.resolve(import.meta.dirname,'../src'),contents:`
       export { createElement } from 'react'
@@ -99,10 +99,48 @@ test('同任务只渲染一处标题，原审批和交接各有只读入口，�
   const mod={exports:{}}
   runInThisContext('(function(module,exports,require){'+out.outputFiles[0].text+'\n})')(mod,mod.exports,createRequire(import.meta.url))
   const {createElement,renderToStaticMarkup,InboxPanel}=mod.exports
+  return queue=>renderToStaticMarkup(createElement(InboxPanel,{queue,blocked:true}))
+}
+const renderInbox=await inboxRenderer()
+
+test('执行中或失败且没有协作待办时，交接提醒仍保留协作入口和状态',()=>{
+  for(const status of ['执行中','失败']) {
+    const parent=chat('parent','unknown',{team})
+    const view={...turn,status,stage:''}
+    const q=taskQueue({tasks:[parent],teams:[view]})
+    assert.equal(q.items.size,0)
+    assert.equal(q.inbox.pending.length,1)
+    const html=renderInbox(q)
+    assert.match(html,/class="inbox-pair"/)
+    assert.ok(html.includes('>'+status+'</span>'))
+    assert.match(html,/第 1 轮/)
+    assert.match(html,/交接结果未知/)
+    assert.equal(html.match(/<b>订单导出/g)?.length,1)
+  }
+})
+
+test('同名项目的不同标题也显示与项目视图一致的编号，重排不改变编号',()=>{
+  const a=chat('a','ready',{repo:{source:'/private/one/orders',sourceId:'s1'},title:'修复登录'})
+  const b=chat('b','unknown',{repo:{source:'D:/secret/two/orders',sourceId:'s2'},title:'核对导出字段'})
+  const c=chat('c','ready',{repo:a.repo,title:'检查附件'})
+  for(const tasks of [[a,b,c],[c,b,a],[b,c,a]]) {
+    const q=taskQueue({tasks})
+    const html=renderInbox(q)
+    const names=projectOverview(q)
+    for(const t of tasks) {
+      const row=names.find(r=>[...r.待处理,...r.异常].some(x=>x.id===t.id))
+      assert.equal(row.name,t===b?'orders · 2':'orders · 1')
+      assert.ok(html.split('<b>'+t.title)[1].split('</b>')[0].includes('<bdi>'+row.name+'</bdi>'),t.title)
+    }
+    assert.doesNotMatch(html,/private|secret|#s1|#s2/)
+  }
+})
+
+test('同任务只渲染一处标题，原审批和交接各有只读入口，路径不能进入提醒',()=>{
   const parent=chat('parent','ready',{team,op:{id:'work',pending:{id:'approval'}}})
   const view={...turn,stage:'',turns:[{id:'work',role:'dev',round:1,active:true,pending:true,task:'parent'}]}
   const q=taskQueue({tasks:[parent,chat('second','unknown',{title:'核对 /Users/secret/example.txt'})],teams:[view]})
-  const html=renderToStaticMarkup(createElement(InboxPanel,{queue:q,blocked:true}))
+  const html=renderInbox(q)
   assert.equal(html.match(/<b>订单导出/g)?.length,1)
   assert.match(html,/待批准/)
   assert.match(html,/交接结果未知/)

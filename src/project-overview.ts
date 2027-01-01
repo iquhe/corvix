@@ -1,7 +1,7 @@
 import type { Task } from './model'
-import type { InboxRow } from './handoff-inbox'
+import { inboxTitle, type InboxRow } from './handoff-inbox'
 import type { taskQueue } from './task-queue'
-import { projectName } from './palette-search'
+import { projectName, teamProjects, type Project } from './palette-search'
 
 type Queue = ReturnType<typeof taskQueue>
 export const columns = ['执行中', '待处理', '异常'] as const
@@ -21,20 +21,48 @@ function category(row: InboxRow, task: Task, action?: string): Column | undefine
 
 // 目录身份不随任务工作树变化。旧记录缺少身份时用来源路径分组，路径只用作内部键。
 function projectKey(task: Task) {
+  if (!projectName(task)) return 'independent'
   const repo = task.repo
   if (repo && 'sourceId' in repo && typeof repo.sourceId === 'string' && repo.sourceId) return 'id:' + repo.sourceId
   const source = repo?.source ?? ''
   return 'dir:' + (/^[A-Za-z]:[\\/]/.test(source) ? source.replace(/\\/g, '/') : source).replace(/\/+$/, '')
 }
 
-export function projectOverview(queue: Queue) {
+// 项目编号看来源，任务短码看重名标题。先对整个收件箱编号，切换分组时不会换号。
+export function inboxProjects(queue: Queue) {
+  const { rows, byId } = queue.inbox
+  const hints = teamProjects(queue, rows, task => inboxTitle(task, byId.get(task.id)?.handoff))
+  const groups = new Map<string, Map<string, Project[]>>()
+  for (const [id, hint] of hints) {
+    const name = (hint.name || '独立空间').normalize('NFC').toLowerCase()
+    const sources = groups.get(name) ?? new Map<string, Project[]>()
+    const key = projectKey(queue.tasks.get(id)!)
+    const items = sources.get(key) ?? []
+    items.push(hint)
+    sources.set(key, items)
+    groups.set(name, sources)
+  }
+  for (const sources of groups.values()) {
+    if (sources.size < 2) continue
+    const keys = [...sources.keys()].sort()
+    for (const [index, key] of keys.entries()) {
+      for (const hint of sources.get(key)!) {
+        hint.name = (hint.name || '独立空间') + ' · ' + (index + 1)
+        hint.repeat = true
+      }
+    }
+  }
+  return hints
+}
+
+export function projectOverview(queue: Queue, projects = inboxProjects(queue)) {
   const rows = new Map<string, ProjectRow>()
   for (const view of queue.inbox.rows) {
     const task = queue.tasks.get(view.id)!
     const column = category(view, task, queue.items.get(view.id)?.label)
     if (!column) continue
-    const name = projectName(task)
-    const key = name ? projectKey(task) : 'independent'
+    const name = projects.get(view.id)!.name
+    const key = projectKey(task)
     let row = rows.get(key)
     if (!row) {
       row = { key, name: name || '独立空间', 执行中: [], 待处理: [], 异常: [] }
@@ -43,21 +71,10 @@ export function projectOverview(queue: Queue) {
     row[column].push(view)
   }
 
-  // 同名目录分开显示，编号不依赖最新任务的先后顺序。编号不用于选择或派发。
-  const names = new Map<string, ProjectRow[]>()
   const priority = (item: InboxRow) => item.priority ?? 99
   for (const row of rows.values()) {
-    const name = row.name.normalize('NFC').toLowerCase()
-    const group = names.get(name) ?? []
-    group.push(row)
-    names.set(name, group)
     row.待处理.sort((a,b) => priority(a) - priority(b))
     row.异常.sort((a,b) => priority(a) - priority(b))
-  }
-  for (const group of names.values()) {
-    if (group.length < 2) continue
-    group.sort((a,b) => a.key < b.key ? -1 : 1)
-    group.forEach((row, i) => { row.name += ' · ' + (i + 1) })
   }
   return [...rows.values()]
 }
