@@ -144,27 +144,38 @@ async function run() {
       await key('Enter')
       assert.deepEqual(commands,[])
       await click('.consult-guard button:last-child')
-      await edit('请看 @')
-      await active('开发工程师')
       // 隐藏窗口可能只有方向键事件，宿主未下发文本编辑命令。让 Chromium 执行原生光标移动。
       const arrow=async (key,code,command,position)=>{
         const payload={key,code:key,windowsVirtualKeyCode:code}
         const field=()=>js(()=>{
           const box=document.querySelector('.composer textarea')
-          return [document.activeElement===box,box.selectionStart,box.selectionEnd]
+          return [document.hasFocus(),document.activeElement===box,box.value,box.selectionStart,box.selectionEnd]
         })
-        assert.deepEqual(await field(),[true,position,position],key+' 前的光标')
+        assert.deepEqual(await field(),[true,true,'请看 @',position,position],key+' 前的光标')
+        await js(()=>{
+          window.lastArrow=null
+          document.addEventListener('keydown',e=>{
+            window.lastArrow=[e.key,e.isTrusted,e.defaultPrevented,e.isComposing]
+          },{once:true})
+        })
         await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...payload,type:'rawKeyDown',commands:[command]})
-        await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...payload,type:'keyUp'})
+        assert.deepEqual(await js(()=>window.lastArrow),[key,true,false,false],'按下并允许原生编辑')
         const after=position+(code===37?-1:1)
-        assert.deepEqual(await field(),[true,after,after],key+' 后的光标')
+        const expected=[true,true,'请看 @',after,after]
+        assert.deepEqual(await field(),expected,key+' 按下后的光标')
+        await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...payload,type:'keyUp'})
+        assert.deepEqual(await field(),expected,key+' 释放后的光标')
       }
       wc.debugger.attach()
       try {
         // activeElement 只说明页内选中了哪个输入框。后台窗口丢失文档焦点时，方向键不会移动光标。
         await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
-        await js(()=>document.querySelector('.composer textarea').focus())
+        // 聚焦后再输入，让选区、React 受控值和输入法状态在同一个焦点周期内稳定。
+        await click('.composer textarea')
         await see(()=>document.hasFocus() && document.activeElement?.matches('.composer textarea'))
+        await edit('请看 @')
+        await active('开发工程师')
+        await js(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))
         for(let i=0;i<3;i++){
           await arrow('ArrowLeft',37,'MoveLeft',4)
           await guarded()
