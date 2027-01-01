@@ -97,6 +97,18 @@ async function run() {
       await click('.consult-chips > button')
       await active('开发工程师')
       await see(()=>document.activeElement?.matches('.person-menu input'))
+      // 后台窗口失去输入焦点后，重复点选人仍应能直接键入筛选词。
+      await js(()=>{
+        Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false})
+        try { document.activeElement.blur() } finally { delete document.hasFocus }
+      })
+      await active('开发工程师')
+      await click('[aria-label=替换测试工程师]')
+      await see(()=>document.querySelector('.person-menu p')?.textContent.includes('替换收件岗位'))
+      await see(()=>document.activeElement?.matches('.person-menu input'))
+      await key('Escape')
+      await click('.consult-chips > button')
+      await active('开发工程师')
       if(process.env.CX_SHOTS){
         await wait(160)
         fs.writeFileSync(path.join(process.env.CX_SHOTS,'desk-consult-keyboard.png'),(await wc.capturePage()).toPNG())
@@ -132,6 +144,15 @@ async function run() {
       await key('Enter')
       assert.deepEqual(commands,[])
       await click('.consult-guard button:last-child')
+      await edit('请看 @')
+      await active('开发工程师')
+      await key('Left')
+      await see(()=>document.querySelector('.composer textarea').selectionStart===3)
+      await guarded()
+      await key('Right')
+      await active('开发工程师')
+      await key('Escape')
+      await guarded()
       await edit('请咨询＠测试')
       await active('测试工程师')
       await js(()=>{

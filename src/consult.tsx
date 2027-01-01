@@ -45,6 +45,7 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   const [at, move] = useState(0)
   const [, redraw] = useState(0)
   const composing = useRef(false)
+  const filter = useRef<HTMLInputElement>(null)
   const current = drafts.get(task)
   const [literal, markLiteral] = useState<typeof current>()
   const plain = !!current && literal === current
@@ -94,6 +95,8 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
     // 过滤框独立于正文。粘贴的长句不能因选岗被当成整个名称删除。
     const from = !replace && pending ? pending.from : el.selectionStart
     reset({ from, to: from, query: '', picker: true, replace })
+    // 切回窗口时筛选框可能未卸载，autoFocus 只负责首次打开。
+    filter.current?.focus()
   }
   const add = (i: number) => {
     if (!target || !options[i] || options[i].reason) return
@@ -125,7 +128,7 @@ export function useMentions(m: Model, agents: AgentProfile[], box: RefObject<HTM
   }
   const menu = open && <div className="skill-menu person-menu">
     <p>{target.replace ? '替换收件岗位' : '选择咨询岗位'}<small>↑ ↓ 选择　回车添加　Esc 关闭</small></p>
-    {target.picker && <input autoFocus aria-label="筛选咨询岗位" placeholder="搜索岗位名称或职责"
+    {target.picker && <input ref={filter} autoFocus aria-label="筛选咨询岗位" placeholder="搜索岗位名称或职责"
       role="combobox" aria-expanded="true" aria-controls="person-options" aria-activedescendant={active}
       value={target.query} onChange={e=>reset({...target,query:e.target.value})}
       onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }}

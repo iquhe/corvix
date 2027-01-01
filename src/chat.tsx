@@ -701,6 +701,10 @@ function Composer({ m, data, plan, error, mentioned, granted, verifying, blocked
         }}
         onPointerDown={mention.resume}
         onSelect={(e) => follow(e.currentTarget)}
+        onKeyUp={e => {
+          // Chromium 折叠选区移动光标时不总触发 select，等默认移动结束再核对 @ 位置。
+          if (!e.nativeEvent.isComposing && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) follow(e.currentTarget)
+        }}
         onCompositionStart={() => { mention.composing.current = true }}
         onCompositionEnd={e => { mention.composing.current = false; follow(e.currentTarget) }}
         onBlur={() => { setSlash(null); mention.close() }}
