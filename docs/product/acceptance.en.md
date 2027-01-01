@@ -4,6 +4,23 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a28-chat"></a>
+
+## Approval and recovery reminders for project chats
+
+[6d0e834](https://github.com/iquhe/corvix/commit/6d0e8344fcd5b9e2c93745bae6e80d86b2745bdb) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53164165406) · [#276](https://github.com/iquhe/corvix/issues/276)
+
+1. Interrupt a chat awaiting patch approval, restart the scheduler and request a patch in a second project with the same name and chat title. The [Pending items](../assets/desk-chat-inbox.png) view lists one pending approval and one run to verify. Project numbers and short task IDs distinguish them without exposing patches, command arguments or full paths.
+2. On macOS, Computer Use entered a draft in a third chat and opened the live request. Only the original chat showed the decision buttons. The interrupted run opened from the project exception count with a verification prompt. Both returns preserved the draft. Both reminders remained visible. Four selections issued no additional business requests, decisions, verification commands or patch writes.
+3. Offline checks cover masked requests, conflicts, limits, withdrawal, stop requests, disconnection, double clicks and replacement during selection. A task with a handoff retains both links and counts once. Team counts stay separate. Role chats and team children do not add ordinary chat reminders. The approval transaction, execution permissions and storage are unchanged.
+4. macOS passed 1,322 tests and skipped 8 Windows-only tests. All seven Windows x64 jobs passed, with 190 Node tests passing and 8 skipped. The test engineer and architect independently verified the change. Physical Windows hardware, live model endpoints and approval storage failures tracked in [#267](https://github.com/iquhe/corvix/pull/267) are outside this check.
+
+```sh
+npm run build
+node --test test/chat-inbox.test.mjs test/handoff-inbox.test.mjs test/project-overview.test.mjs
+node scripts/start.cjs test/chat-inbox.electron.cjs
+```
+
 <a id="a28-inbox"></a>
 
 ## Cross-project handoff reminders and navigation

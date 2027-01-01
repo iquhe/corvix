@@ -279,7 +279,7 @@ After closing the plan dialog, reopen it from the same place in the current wind
 
 **Answer a collaboration question**
 
-Choose 待答复 in the inbox to see who asked, the round, the version and the question first. Select the role to check its conversation and return to continue typing. Expand the task background and acceptance criteria as needed. Opening a task normally preserves its usual layout. Preview sends nothing. Check the recipients, material and potential cost before confirming. Approvals and uncertain actions from ordinary chats remain in those chats.
+Choose 待答复 in the inbox to see who asked, the round, the version and the question first. Select the role to check its conversation and return to continue typing. Expand the task background and acceptance criteria as needed. Opening a task normally preserves its usual layout. Preview sends nothing. Check the recipients, material and potential cost before confirming.
 
 [Standard answer in a small window](docs/assets/desk-reply-small.png) · [Workflow answer in a small window](docs/assets/desk-node-reply-small.png)
 
@@ -290,6 +290,10 @@ When answering a question in a standard task or [a workflow batch](docs/assets/d
 ![A pending answer after returning from the original conversation](docs/assets/desk-reply.png)
 
 **Return from the inbox.** Open an item by role, round and version. Reading leaves the item pending. Select [返回原对话](docs/assets/desk-inbox-focus.png) to resume at your reading position with your draft intact in the same window. [A20 first-stage verification](docs/product/acceptance.en.md#a20-plan-inbox)
+
+**Review a project chat.** Open 收件箱 → 待我处理. Select 待批准 to inspect a patch or command in its original chat, or 待核实 to check an interrupted run. An old approval cannot be reused after restart. Viewing an item never approves, retries or dismisses it. Return to your previous chat to continue writing. [Verification](docs/product/acceptance.en.md#a28-chat)
+
+![A pending patch and an interrupted run in projects with the same name](docs/assets/desk-chat-inbox.png)
 
 **Check handoffs across projects.** Open 收件箱 → 待我处理. Use the project number to distinguish matching names and the short task ID for matching titles. Choose 待交回 to review a reply, select what to return and preview it. If you see 交接结果未知, check the outcome and bill first. Opening or closing the panel never retries a request. A task with two actions counts once and keeps both links. [Project view](docs/assets/desk-handoff-projects.png) · [Verification](docs/product/acceptance.en.md#a28-inbox)
 

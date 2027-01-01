@@ -4,6 +4,23 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a28-chat"></a>
+
+## 普通项目对话的审批与核实提醒
+
+[6d0e834](https://github.com/iquhe/corvix/commit/6d0e8344fcd5b9e2c93745bae6e80d86b2745bdb) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53164165406) · [#276](https://github.com/iquhe/corvix/issues/276)
+
+1. 使用两个同名临时仓库和回环服务，先中断一条等待补丁批准的对话。重启后在另一项目发起同名申请。[待我处理](../assets/desk-chat-inbox.png) 显示一条「待批准」和一条「待核实」。项目编号和任务短码各自可辨，列表不显示补丁、命令参数或完整路径。
+2. 在 macOS 上用 Computer Use 打开第三个对话并输入草稿。打开有效申请，确认只有原对话提供批准或拒绝。返回后从「项目 → 异常」查看被中断的申请，确认只提示核实。两次返回后草稿原文完整，两条提醒仍在。四次会话选择没有新增业务请求、审批或核实命令，补丁写入为零。
+3. 离线回归覆盖遮蔽、冲突、超限、撤回、停止、失联、重复点击和选择期间申请被替换。审批与交接可以共存，按任务计一次并保留两个入口。普通对话不增加协作任务数，岗位对话与协作子任务不重复汇总。未变更审批事务、执行权限或任务库。
+4. macOS 全量通过 1,322 项，跳过 8 项 Windows 专属测试。Windows x64 CI 通过全部 7 项作业，Node 测试通过 190 项，跳过 8 项。测试开发工程师和技术架构师独立复核通过。未覆盖 Windows 实体设备、真实业务模型及 [#267](https://github.com/iquhe/corvix/pull/267) 的审批写库故障。
+
+```sh
+npm run build
+node --test test/chat-inbox.test.mjs test/handoff-inbox.test.mjs test/project-overview.test.mjs
+node scripts/start.cjs test/chat-inbox.electron.cjs
+```
+
 <a id="a28-inbox"></a>
 
 ## 跨项目交接提醒和原任务定位
