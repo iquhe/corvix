@@ -28,7 +28,7 @@ function projectKey(task: Task) {
   return 'dir:' + (/^[A-Za-z]:[\\/]/.test(source) ? source.replace(/\\/g, '/') : source).replace(/\/+$/, '')
 }
 
-// 项目编号看来源，任务短码看重名标题。先对整个收件箱编号，切换分组时不会换号。
+// 项目编号看来源，任务短码看重名标题。只修改显示名，保留普通协作原来的提示条件。
 export function inboxProjects(queue: Queue) {
   const { rows, byId } = queue.inbox
   const hints = teamProjects(queue, rows, task => inboxTitle(task, byId.get(task.id)?.handoff))
@@ -48,7 +48,6 @@ export function inboxProjects(queue: Queue) {
     for (const [index, key] of keys.entries()) {
       for (const hint of sources.get(key)!) {
         hint.name = (hint.name || '独立空间') + ' · ' + (index + 1)
-        hint.repeat = true
       }
     }
   }

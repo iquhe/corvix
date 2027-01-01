@@ -136,6 +136,17 @@ test('同名项目的不同标题也显示与项目视图一致的编号，重�
   }
 })
 
+test('同名目录下普通协作不因交接提示增加标签，重名任务仍有短码',()=>{
+  const a=chat('parent',null,{team,title:'复核发票',repo:{source:'/one/orders'}})
+  const b=chat('first','ready',{repo:{source:'/two/orders'}})
+  const c=chat('second','unknown',{repo:b.repo})
+  const html=renderInbox(taskQueue({tasks:[a,b,c],teams:[turn]}))
+  assert.match(html,/<b>复核发票<\/b>/)
+  assert.equal(html.match(/<bdi>orders · 2<\/bdi>/g)?.length,2)
+  assert.match(html,/#first/)
+  assert.match(html,/#second/)
+})
+
 test('同任务只渲染一处标题，原审批和交接各有只读入口，路径不能进入提醒',()=>{
   const parent=chat('parent','ready',{team,op:{id:'work',pending:{id:'approval'}}})
   const view={...turn,stage:'',turns:[{id:'work',role:'dev',round:1,active:true,pending:true,task:'parent'}]}
