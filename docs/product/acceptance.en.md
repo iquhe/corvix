@@ -4,6 +4,29 @@
 
 [Project home](../../README.md) / [Requirements](requirements.en.md) / [Modules](../architecture/modules.en.md)
 
+<a id="a27-drafts"></a>
+
+## Handoff drafts and closing a window
+
+[9aabfd3](https://github.com/iquhe/corvix/commit/9aabfd3196d6e7376de8264349832ea307971794) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53149933788)
+
+This covers the handoff and window close portion of [#271](https://github.com/iquhe/corvix/issues/271). The new-task form awaits coordination with [#267](https://github.com/iquhe/corvix/pull/267).
+
+1. Add a note, one item and a recipient. Reopen the panel in the same task and check the text and valid selections. Check isolation across projects, tasks, outgoing notes, return notes and individual return records.
+2. Recheck selections when a recipient, item or version changes. Reopening never restores approval. Canceling preview keeps the draft. Only explicit discard or a successful receipt for that draft should clear it. Check the record and billing if the final outcome is unknown.
+3. On macOS, Computer Use covered closing and reopening the panel, returning to edit after a close attempt and exiting with a hidden handoff draft. The isolated window made zero business requests. A separate scheduler test sent one request to a local loopback service. Returning the answer wrote a local record without a second request.
+4. Check empty windows, home input, regular chats, both handoff directions, hidden handoffs, already returned text and queued messages. Tests include a pending canvas save and a failed write followed by canceling the exit. Expired returns and closed team tasks retain read-only notes. Those notes, handoffs for removed tasks and whitespace alone do not block closing. Drafts stay in memory. This protection applies to normal window closing and cannot recover a crash or forced exit.
+
+On macOS, 1,307 tests passed with eight Windows-only skips. All seven Windows x64 jobs passed with 176 passing Node tests and 8 skips. Client checks used synthetic data and local loopback. Physical Windows hardware and live billing were outside the test. The test engineer and architect independently approved this portion.
+
+```sh
+npm run build
+node scripts/start.cjs test/handoff-draft.electron.cjs
+node scripts/start.cjs test/window-drafts.electron.cjs
+node scripts/start.cjs test/chat-draft.electron.cjs
+node scripts/start.cjs test/project-isolation.electron.cjs
+```
+
 <a id="a27-focus"></a>
 
 ## Workbench actions, workflow templates and round results

@@ -4,6 +4,29 @@
 
 [返回项目首页](../../README.zh-CN.md)　/　[需求清单](requirements.md)　/　[模块划分](../architecture/modules.md)
 
+<a id="a27-drafts"></a>
+
+## 交接草稿和退出保护
+
+[9aabfd3](https://github.com/iquhe/corvix/commit/9aabfd3196d6e7376de8264349832ea307971794) · [Windows x64 CI](https://github.com/iquhe/corvix/actions/runs/53149933788)
+
+本次只覆盖 [#271](https://github.com/iquhe/corvix/issues/271) 的交接与关窗部分。新建任务表单等待 [#267](https://github.com/iquhe/corvix/pull/267) 协调后单独验收。
+
+1. 在项目对话中填写交接说明，勾选一项材料并选择接手岗位。关闭面板后重开原任务，检查原文、有效材料和岗位。换任务、换项目、切换交接方向或更换交回记录时，草稿互不带入。
+2. 在接手岗位、材料内容或版本变化后核对选择。重开不能恢复发送授权。取消预览保留编辑，只有明确放弃或与该草稿对应的成功回执才能清除。服务未返回最终结论时仍需查记录和账单。
+3. Mac 通过 Computer Use 实测关面板、重新打开、关闭窗口、返回继续编辑，以及隐藏交接面板后再次退出。演练窗口业务请求为 0。另用调度器和本机回环走通一次实际批准，接收方收到 1 条请求，交回写入原记录，未触发第二次请求。
+4. 核对空窗口、首页、普通对话、交接、交回、隐藏的交接面板、已退回原文和待发队列。测试覆盖画布保存成功和写入失败后撤销退出。过期交回与已结束任务的备注可在原任务中只读查看，过期备注、已移除任务的交接草稿和纯空白不再阻止退出。没有把草稿写入磁盘。正常关窗保护不覆盖强制终止或系统崩溃。
+
+macOS 全量回归通过 1,307 项，跳过 8 项 Windows 专属测试。Windows x64 的 7 项作业通过，Node 检查通过 176 项，跳过 8 项。客户端使用合成数据和本机回环。未在实体 Windows 设备或真实计费服务上验收。现有测试开发工程师和技术架构师独立复核通过。
+
+```sh
+npm run build
+node scripts/start.cjs test/handoff-draft.electron.cjs
+node scripts/start.cjs test/window-drafts.electron.cjs
+node scripts/start.cjs test/chat-draft.electron.cjs
+node scripts/start.cjs test/project-isolation.electron.cjs
+```
+
 <a id="a27-focus"></a>
 
 ## 工作台入口、流程模板与本轮验收

@@ -382,6 +382,14 @@ Open **交接中心** in a project conversation or on the parent task in Task ce
 3. Pick individual lines from the reply, preview and confirm the return. Corvix saves it in the source task’s local handoff records. This step sends no second request, changes no code and leaves acceptance to the owner.
 4. A changed source version makes old results historical. Restarting discards pending approvals. If delivery is uncertain, check the provider’s records and charges before archiving. Archiving never resends the request. Closed team tasks only allow viewing records. The panel loads ten records at a time. Local history is retained until you remove the associated data.
 
+**Resume a handoff.** Reopen the same task in this window to continue editing. Outgoing notes and return notes have separate drafts. Recheck the materials when the recipient or delivery version changes. Changed items lose their checkmarks. Use 放弃草稿 to clear this form. Reopening a draft still requires preview and confirmation.
+
+![A restored handoff with a note, a valid selection and a recipient](docs/assets/desk-handoff-restored.png)
+
+**Old notes.** After a return expires or a team task ends, expand [查看本任务的其他草稿](docs/assets/desk-handoff-readonly.png) to copy or discard an old note. These read-only notes stay out of new forms. They do not block closing the window and disappear on exit.
+
+**Before closing the window.** Unsubmitted goals on the home screen, unsent chat messages and handoff drafts stay in this window only. Choose 返回继续编辑 to continue or [放弃草稿并退出](docs/assets/desk-draft-exit.png) to discard and exit. Switching pages needs no confirmation. Messages already queued for the next turn remain on this device. Closing the window cannot retract a submitted request. [Acceptance checks](docs/product/acceptance.en.md#a27-drafts)
+
 **When switching projects**, check the conversation title and handoff preview. Unsent text and selected skills stay with each conversation in the current window. To keep text across restarts, put it in 下一轮 (Next turn) and confirm before sending. The queue never sends automatically. Project skills have separate permissions for attachments. Selecting a file for handoff shares only its relative path and change status. [Example](docs/assets/desk-project-isolation.png) · [Isolation checks](docs/product/acceptance.en.md#a26-isolation)
 
 Earlier interface example — [The handoff center lets you select goals, steps and relative paths on the left, then choose a receiving agent and add a note on the right.](docs/assets/corvix-alpha-handoff-center.png)
