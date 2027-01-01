@@ -35,6 +35,21 @@ test('切页和切任务恢复原文，咨询、跳过的派发和预览取消�
   assert.equal(readReply(key), undefined)
 })
 
+test('独立咨询不随复验组变化，换岗、换人、换版和换轮后不复用', () => {
+  const key = replyKey(task, check, 'qa')
+  assert.ok(key)
+  assert.equal(replyKey(task, { ...check, roles:['arch'] }, 'qa'), key)
+  assert.notEqual(replyKey(task, check, ''), key)
+  assert.notEqual(replyKey(task, check, 'arch'), key)
+  for (const patch of [{ id:'other' }, { version:'2' }]) {
+    const people = task.team.people.map(p => p.role === 'qa' ? { ...p, ...patch } : p)
+    assert.notEqual(replyKey({ ...task, team:{ people } }, check, 'qa'), key)
+  }
+  assert.notEqual(replyKey({ ...task, versions:[{ hash:'new' }] }, check, 'qa'), key)
+  assert.notEqual(replyKey(task, { ...check, round:2 }, 'qa'), key)
+  assert.equal(replyKey(task, check, 'missing'), undefined)
+})
+
 test('轮次、版本号、哈希、提问、岗位和独立咨询分别隔离', () => {
   const keys = [
     replyKey(task, check, ''),

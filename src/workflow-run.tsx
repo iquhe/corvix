@@ -169,7 +169,10 @@ export function WorkflowRun({ focus, view, tasks, data, off, notice, open, submi
   const team = parent.team!
   const flow = team.flow!
   const { nodes } = flow
-  const scope = useReviewScope(view)
+  const version = parent.versions.length
+  const tip = parent.versions.at(-1)!
+  const files = [...tip.diff, ...(tip.untracked ?? []).map(x => ({ ...x, layer:'新文件' }))]
+  const scope = useReviewScope(parent, view, files)
   const { preview, round, turns, gate, next = [], rows = [] } = scope.plan
   const [selected, select] = useState('')
   const reply = useReplyDraft(scope.plan, tasks, data, submit)
@@ -178,11 +181,7 @@ export function WorkflowRun({ focus, view, tasks, data, off, notice, open, submi
   const longMessage = message.length > 1200
   const [reason, changeReason] = useState('')
   const [dialog, decide] = useState<'confirm-node' | 'restart-flow' | 'close'>()
-  const [choice, pick] = useState<{ version: number; files: number[] }>()
-  const version = parent.versions.length
-  const tip = parent.versions.at(-1)!
-  const files = [...tip.diff, ...(tip.untracked ?? []).map((x) => ({ ...x, layer: '新文件' }))]
-  const chosen = choice?.version === version ? choice.files : tip.diff.map((_, i) => i)
+  const chosen = scope.selected
   const active = turns.filter((x) => x.active)
   const replying = scope.kind ? scope.kind === 'reply' : action === '待答复'
   const currentId = selected || gate || active[0]?.node || next[0]?.node || rows.find((r) => r.status === 'rework')?.id
@@ -202,7 +201,7 @@ export function WorkflowRun({ focus, view, tasks, data, off, notice, open, submi
         : replying && r.status === 'retry' ? '待答复' : labels[r.status]
     return [r.id, status]
   }))
-  const reset = () => { changeReason(''); decide(undefined); select(''); pick(undefined) }
+  const reset = () => { changeReason(''); decide(undefined); select(''); scope.reset() }
   const cancel = () => !off && submit('cancel', { preview: preview!.id })
   const restart = dialog === 'restart-flow'
   const finished = team.closed
@@ -228,7 +227,7 @@ export function WorkflowRun({ focus, view, tasks, data, off, notice, open, submi
     {!focus && background}
     <div className="tc-next">
       <div className="row" role="status">
-        {focus ? <><b className="focus-name" title={parent.title}>{parent.title}</b><small>待答复 · 第 {round} 轮 · v1.{version}</small></> :
+        {focus ? <><b className="focus-name" title={parent.title}>{parent.title}</b><small>{scope.mixed ? '分组复验' : '待答复'} · 第 {round} 轮 · v1.{version}</small></> :
           <><b>{scope.mixed ? '分开确认本轮复验' : replying ? '等待你答复' : view.label}</b><small>{rows.filter((r) => r.status === 'done').length} / {nodes.length} 个节点</small></>}
         <button className="quiet end" disabled={off} onClick={() => open(parent.id)}>工作区<ArrowUpRight /></button>
       </div>
@@ -244,7 +243,7 @@ export function WorkflowRun({ focus, view, tasks, data, off, notice, open, submi
         {replying ? <small>{view.write && view.status === '待审批' ? '已写入但尚未交付，请先核对工作区的改动和提问。' : focus ? '' : '请核对节点里的提问。'}确认后仅发给本批提问岗，可能再次计费。</small> :
           scope.kind !== 'first' && next.some((x) => x.retry) && <small>请核对上次输出和账单。仅重试上述岗位，确认后可能再次计费。</small>}
         {!view.write && files.length > 0 && <ReviewFiles files={files} tracked={tip.diff.length} selected={chosen}
-          change={(files) => pick({ version, files })} />}
+          change={scope.pick} />}
         {partial && <details><summary>查看上次并行答复（仅供复制）</summary><p className="tc-copy">{partial}</p></details>}
         {focus ? input : <details key={scope.kind ?? (next.some((x) => x.retry) ? 'retry' : 'new')} open={next.some((x) => x.retry)}>
           <summary>{replying ? '填写答复' : message ? '已填写补充说明' : '补充说明（可选）'}</summary>

@@ -1,15 +1,22 @@
 // 真实调度器和本机回环。提问岗与超时岗轮换，按接收方记录实际请求。
+import { call, waitPending, decideOn } from './agent.mjs'
 import { openChat } from './chat.mjs'
 import { until } from './harness.mjs'
 
-export async function mixedReview(t, flow, question = 'qa', env = {}, interrupt = false, repoFixture) {
+export async function mixedReview(t, flow, question = 'qa', env = {}, interrupt = false, repoFixture, withFiles = false) {
   const retry = question === 'qa' ? 'arch' : 'qa'
   const sent = []
-  const initial = flow ? 4 : 3
+  const initial = (flow ? 4 : 3) + Number(withFiles)
   const ctx = await openChat(t, body => {
     const role = body.messages[0].content.split('职责为').at(-1).trim()
     const again = sent.some(r => r.role === role)
     sent.push({role, text:body.messages.at(-1).content})
+    if (role === 'dev' && !again && withFiles) return call('propose_patch', {
+      summary:'追加一行订单和示例说明', files:[
+        {path:'orders.csv',action:'modify',content:'id,qty\nA001,1\nB002,2\n'},
+        {path:'export.md',action:'create',content:'only-for-reply-270'},
+      ],
+    })
     if (role === 'dev') return {content:'已保留订单行序。\n[交付]'}
     if (role === question && !again) return {content:'空备注应显示什么？\n[提问]'}
     if (role === retry && !again) return interrupt ? new Promise(()=>{}) : {status:503,text:'模拟收件人暂不可用'}
@@ -41,6 +48,10 @@ export async function mixedReview(t, flow, question = 'qa', env = {}, interrupt 
   await send('create',{title:'订单导出 · 核对备注列',goal:'新增可选备注列，保持原始行序。',
     conditions:['核对空备注和重复行'],people,limit:1,workflow:flow?workflow:undefined})
   await start()
+  if (withFiles) {
+    await waitPending(w,'patch')
+    await decideOn(w,'approve')
+  }
   await until(()=>team().turns[0]?.verdict==='交付')
   await start()
   await until(()=>sent.length===initial && team().turns.some(r=>r.verdict==='提问') &&

@@ -5,7 +5,7 @@ import { mixedReview } from './helpers/review-scope.mjs'
 
 for (const flow of [false,true]) for (const answerFirst of [false,true]) {
   test((flow?'工作流':'普通协作')+' · '+(answerFirst?'先答复':'先重试')+'，两次确认各自只到一个岗位',async t=>{
-    const { sent, initial, question, retry, team, send } = await mixedReview(t,flow,answerFirst?'arch':'qa')
+    const { sent, initial, question, retry, team, send } = await mixedReview(t,flow,answerFirst?'arch':'qa',{},false,undefined,true)
     if (flow) assert.equal(team().turns.find(t=>t.role==='analyst').verdict,'通过')
     const order = answerFirst?['reply','retry']:['retry','reply']
     assert.deepEqual(team().reviewGroups,[{kind:'retry',roles:[retry]},{kind:'reply',roles:[question]}])
@@ -17,11 +17,13 @@ for (const flow of [false,true]) for (const answerFirst of [false,true]) {
       const role=kind==='reply'?question:retry
       const text=kind==='reply'?'只给提问岗的答案':'只给失败岗的说明'
       const preview=async()=>{
-        await send('prepare',{reviewScope:kind,text,roles:['dev','arch','qa']})
+        await send('prepare',{reviewScope:kind,text,files:[kind==='reply'?1:0],roles:['dev','arch','qa']})
         const p=team().preview
         assert.deepEqual(p.packets.map(x=>[x.role,x.access]),[[role,'read']])
         assert.equal(p.reviewScope,kind)
         assert.ok(p.packets[0].text.includes(text))
+        assert.equal(p.packets[0].text.includes('only-for-reply-270'),kind==='reply')
+        assert.equal(p.packets[0].text.includes('B002,2'),kind==='retry')
         return p
       }
       const old=await preview()

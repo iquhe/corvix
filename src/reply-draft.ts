@@ -15,8 +15,15 @@ function destinations(task: Task, view: TeamView): { node?: string; role: Job }[
 export function replyKey(task: Task, view: TeamView, to: Job | '') {
   const team = task.team
   if (!team || team.closed || task.id !== view.id) return
+  // 独立咨询只跟所选岗位走，不携带当前复验组的文字和材料。
+  if (to) {
+    const person = team.people.find(p => p.role === to)
+    if (!person) return
+    return JSON.stringify([task.id, task.versions.length, task.versions.at(-1)?.hash, view.round,
+      'ask', to, person.id, person.version])
+  }
   const list = destinations(task, view)
-  if (!list.length || (!team.flow && !view.stage && !to)) return
+  if (!list.length || (!team.flow && !view.stage)) return
   const scope = team.flow ? 'flow' : ['retry', 'reply', 'dev'].includes(view.stage) ? 'dev' : view.stage
   const targets = []
   for (const { node, role } of list) {
@@ -26,10 +33,7 @@ export function replyKey(task: Task, view: TeamView, to: Job | '') {
       t.round === view.round && t.role === role && validVerdict(t)).at(-1)
     targets.push([node, role, person.id, person.version, turn?.task, turn?.id, turn?.version, turn?.hash])
   }
-  const recipient = team.people.find(p => p.role === to)
-  if (to && !recipient) return
-  return JSON.stringify([task.id, task.versions.length, task.versions.at(-1)?.hash, view.round,
-    scope, targets.sort(), to, recipient?.id, recipient?.version])
+  return JSON.stringify([task.id, task.versions.length, task.versions.at(-1)?.hash, view.round, scope, targets.sort()])
 }
 
 function validVerdict(turn: Turn) {

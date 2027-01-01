@@ -536,6 +536,8 @@
   .shell .tc-detail.answer-focus { padding: 8px 12px 18px }
   .shell .tc-detail.answer-focus > .tc-next { padding: 8px 12px; gap: 5px; margin-bottom: 8px }
   .answer-focus .focus-name { font-size: 14px }
+  .answer-focus .review-choices { gap: 3px }
+  .shell .answer-focus .review-choices button { min-height: 26px; padding-block: 3px }
   .answer-focus .reply-questions { padding: 5px 9px; max-height: 62px }
   .answer-focus .reply-questions p { margin-top: 0; font-size: 13px }
   .shell .answer-focus .tc-next textarea { min-height: 40px; max-height: 48px; padding-block: 5px }

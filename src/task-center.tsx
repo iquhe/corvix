@@ -138,7 +138,7 @@ export function TaskCenter({ inboxTask, launch, consumed, goalCreated, drafts, c
   const filtered = filter === '待我处理' ? inbox : filter === '全部' ? matches : matches.filter((x) => x.status === filter)
   const view = filtered.find((x) => x.id === chosen) ?? filtered[0]
   // 预览只能向调度器请求取消。只读时收起弹窗，保留详情中的输入，不推断派发结果。
-  const focus = !!view && inboxTask === view.id && items.get(view.id)?.label === '待答复'
+  const focus = !!view && ((inboxTask === view.id && items.get(view.id)?.label === '待答复') || (view.reviewGroups?.length ?? 0) > 1)
   const detail = blocked && view?.preview ? { ...view, preview: undefined } : view
   const showAll = () => { setQuery(''); setFilter('全部') }
   const off = blocked || busy
@@ -425,20 +425,19 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
   const team = parent.team!
   const v = parent.versions.at(-1)!
   const files = [...v.diff, ...(v.untracked ?? []).map((x) => ({ ...x, layer: '新文件' }))]
-  const [to, target] = useState<Job | ''>('')
+  const scope = useReviewScope(parent, view, files)
+  const { to, target, selected } = scope
   const [decision, decide] = useState<'accept' | 'close'>()
-  const [selection, pick] = useState<{ version: number; files: number[] }>()
-  const selected = selection?.version === parent.versions.length ? selection.files : v.diff.map((_, i) => i)
   const { stage, turns, preview } = view
-  const scope = useReviewScope(view)
   const followUp = stage === 'check' && scope.kind !== 'first' && (action === '待核实' || action === '待答复')
-  const replying = scope.kind === 'reply' || (followUp && action === '待答复')
+  const replying = scope.kind ? scope.kind === 'reply' : followUp && action === '待答复'
   const reply = useReplyDraft(scope.plan, tasks, data, submit, to)
   const { text, change } = reply
   const partial = !to && partialReply(parent, scope.plan)
   const needsText = !!to || stage === 'reply' || replying
+  const member = (role: Job) => team.people.find((x) => x.role === role)!
   const checkHint = followUp && Array.isArray(scope.plan.roles)
-    ? '本次复验仅发给' + scope.plan.roles.map(role => names[role]).join('、') + '。' +
+    ? '本次复验仅发给' + scope.plan.roles.map(role => scope.kind ? member(role).title : names[role]).join('、') + '。' +
       (replying ? (focus ? '' : '有提问待答复，请在下方补充说明。') : '请先核对上次对话和账单。') + '确认后可能再次计费。'
     : ''
   const stepLabel = followUp ? (replying ? '预览复验答复' : '预览复验重试') : stages[stage]
@@ -450,7 +449,6 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
   const prepareRoles = canPrepare ? candidates.filter((p) => p.agent && chosen[p.role] === p.agent.rev).map((p) => p.role) : []
   const requests = preview?.preparation?.requests ?? []
   const live = turns.filter((x) => x.active)
-  const member = (role: Job) => team.people.find((x) => x.role === role)!
   const ops = new Map(turns.map((x) => {
     const t = tasks.get(x.task)!
     return [x.id, x.active ? t.op! : t.operations.find((o) => o.id === x.id)!]
@@ -460,7 +458,7 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
   const box = useRef<HTMLTextAreaElement>(null)
   const prepare = () => {
     if (!to && stage === 'accept') decide('accept')
-    else reply.prepare(to ? 'ask' : 'prepare', { role: to, text, files: selected, prepareRoles, reviewScope: to ? undefined : scope.kind })
+    else reply.prepare(to ? 'ask' : 'prepare', { role: to, text, files: to ? undefined : selected, prepareRoles, reviewScope: to ? undefined : scope.kind })
   }
   const disabled = off || !!live.length
   const tooLong = text.length > 1600
@@ -491,7 +489,7 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
     }
     box.current?.focus()
   }
-  const reset = () => { target(''); decide(undefined); pick(undefined); setChosen({}) }
+  const reset = () => { scope.reset(); decide(undefined); setChosen({}) }
   const confirm = () => reply.approve(reset)
   const cancel = () => !off && submit('cancel', { preview: preview!.id }, () => setChosen({}))
   const background = <>
@@ -516,10 +514,10 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
     <div className="tc-next">
       <div className="row" role="status">
         {focus ? <b className="focus-name" title={parent.title}>{parent.title}</b> : <b>{scope.mixed ? '分开确认本轮复验' : inboxDescription(view, action)}</b>}
-        <small className="end" title={v.hash}>{focus && '待答复 · 第 ' + view.round + ' 轮 · '}v1.{parent.versions.length} · {v.hash.slice(0, 8)}</small>
+        <small className="end" title={v.hash}>{focus && (scope.mixed ? '分组复验' : '待答复') + ' · 第 ' + view.round + ' 轮 · '}v1.{parent.versions.length} · {v.hash.slice(0, 8)}</small>
       </div>
-      {!focus && !to && <ReviewChoices task={parent} view={view} scope={scope} disabled={disabled || !!preview} />}
-      {(focus || (!to && scope.kind === 'reply')) && <ReplyQuestions task={parent} view={scope.plan} open={open} disabled={disabled || !!preview} />}
+      {(!focus || scope.mixed) && !to && <ReviewChoices task={parent} view={view} scope={scope} disabled={disabled || !!preview} />}
+      {!to && (scope.kind === 'reply' || (focus && !scope.mixed)) && <ReplyQuestions task={parent} view={scope.plan} open={open} disabled={disabled || !!preview} />}
       {parent.issue && <p>{parent.issue}</p>}
       <StaleMembers team={team} view={view} off={off || !!preview} submit={submit} />
       <RoundLimit task={parent} view={view} off={disabled || !!preview} outage={data.outage} submit={submit} />
@@ -531,8 +529,8 @@ function Detail({ focus, view, tasks, data, submit, open, off, send, action }: {
       {!live.length && !team.closed && <>
         {stage === 'retry' && <small>先查看对话，核实是否已经写入或计费。重试仍在本轮，须重新确认费用。</small>}
         {!to && checkHint && <small>{checkHint}</small>}
-        {stage === 'check' && files.length > 0 && <ReviewFiles files={files} tracked={v.diff.length} selected={selected}
-          change={(files) => pick({ version: parent.versions.length, files })} />}
+        {!to && stage === 'check' && files.length > 0 && <ReviewFiles files={files} tracked={v.diff.length} selected={selected}
+          change={scope.pick} />}
         {canPrepare && candidates.length > 0 && <div className="tc-prep-pick">
           <div className="row"><b>{stage === 'accept' ? '返工时同步准备' : '开发时同步准备'}</b>
             {candidates.map(({ role, agent }) => <label key={role}>

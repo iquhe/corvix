@@ -31,14 +31,15 @@ async function check(flow){
   try {
     const { w,team,sent,initial:count }=await mixedReview({after:f=>clean.unshift(f)},flow,'qa',{
       ELECTRON_RUN_AS_NODE:'1', CORVIX_CLAUDE_PATH:path.join(dir,'missing.exe'),
-    },false,sample)
-    win=new BrowserWindow({width:1360,height:900,useContentSize:true,show:manual,titleBarStyle:'hiddenInset',
+    },false,sample,true)
+    win=new BrowserWindow({width:1360,height:900,useContentSize:true,show:false,titleBarStyle:'hiddenInset',
       webPreferences:{preload:path.resolve(__dirname,'../runtime/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
     const wc=win.webContents
     listen=(e,r)=>{
       if(e.sender!==wc)return
       if(r.type==='read')return wc.send('projection',{data:w.data})
       if(['skills','canvas'].includes(r.type)&&r.kind==='list')return wc.send('projection',{[r.type]:{id:r.id,kind:r.kind,list:[]}})
+      if(r.type==='select')return w.child.send(r)
       if(r.type==='team'&&['prepare','cancel'].includes(r.action))return w.child.send(r)
       unexpected.push(r.type)
     }
@@ -59,23 +60,94 @@ async function check(flow){
       await see(v=>document.querySelector('.tc-next textarea').value===v,text)
     }
     await win.loadFile(path.resolve(__dirname,'../dist/index.html'))
-    await click('[data-section=teams]')
+    await click('[aria-label="收件箱"]')
+    await click('.desk-inbox section button')
     await see(()=>document.querySelectorAll('.review-choices button').length===2)
     const initial=await js(()=>document.querySelector('.tc-next').innerText)
     assert.match(initial,/待答复/)
     if(flow)assert.match(initial,/需求分析师.*已通过，不重发/)
     assert.match(initial,/重试.*技术架构师/)
     if(manual){
+      win.showInactive()
       console.log('拆分复验演示就绪',process.pid,flow?'工作流':'普通协作')
       await new Promise(resolve=>win.once('closed',resolve))
     }else{
       const answer='空备注保留为空，不补短横线。'
       const retry='重新核对字段类型。'
+      // 从收件箱打开后不滚动。切组前后都量实际可见位置，不能靠 scrollIntoView 帮忙。
+      const sizes = [[720,520],[1024,720],[1280,810],[1359,810],[1360,810],[1366,768],[1440,900],[1536,960]]
+      for(const [width,height] of sizes) {
+        win.setContentSize(width,height)
+        await see((w,h)=>innerWidth===w && innerHeight===h,width,height)
+        for(const label of ['重试','答复']){
+          await click('.review-choices button',label)
+          await see(l=>document.querySelector('.review-choices [aria-pressed=true]')?.textContent.includes(l),label)
+          const metric=await js(()=>{
+            const nodes=document.querySelectorAll('.review-choices button,.reply-questions,.tc-next textarea,.tc-next button.primary')
+            return {top:document.querySelector('.ac-scroll').scrollTop,overflow:document.documentElement.scrollWidth-innerWidth,
+              rects:[...nodes].map(el=>{
+                const r=el.getBoundingClientRect()
+                return [Math.floor(r.top),Math.ceil(r.bottom),el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))]
+              })}
+          })
+          console.log('首屏',JSON.stringify({flow,width,height,label,...metric}))
+          assert.equal(metric.rects.length,label==='答复'?5:4)
+          assert.ok(metric.rects.every(([y,bottom,hit])=>y>=0 && bottom<=height && hit))
+          assert.equal(metric.overflow,0)
+          assert.equal(metric.top,0)
+          if(process.env.CX_SHOTS && flow && width===720 && label==='答复') {
+            await wait(200)
+            fs.writeFileSync(path.join(process.env.CX_SHOTS,'desk-review-compact.png'),(await wc.capturePage()).toPNG())
+          }
+        }
+      }
+      win.setContentSize(1280,810)
+      await see(()=>innerWidth===1280)
+      await click('.review-choices button','重试')
       await edit(retry)
       await click('.review-choices button','答复')
       await see(()=>document.querySelector('.tc-next textarea')?.value===''&&document.querySelector('.tc-next button.primary')?.disabled)
       assert.match(await js(()=>document.querySelector('.reply-questions').innerText),/空备注应显示什么/)
       await edit(answer)
+      const selected=()=>js(()=>Array.from(document.querySelectorAll('.tc-files input'),x=>x.checked))
+      assert.deepEqual(await selected(),[true,false])
+      await click('.tc-files summary')
+      await click('.tc-files input')
+      await click('.tc-files label:last-of-type input')
+      assert.deepEqual(await selected(),[false,true])
+      await click('.review-choices button','重试')
+      await see(v=>document.querySelector('.tc-next textarea').value===v,retry)
+      assert.deepEqual(await selected(),[true,false],'不能沿用答复组的文件选择')
+      await click('.review-choices button','答复')
+      await see(v=>document.querySelector('.tc-next textarea').value===v,answer)
+      assert.deepEqual(await selected(),[false,true])
+      await click('.tc-files[open] summary')
+      if(!flow){
+        const target=async role=>{
+          await js(r=>{
+            const select=document.querySelector('.tc-compose select')
+            select.value=r
+            select.dispatchEvent(new Event('change',{bubbles:true}))
+          },role)
+          await see(r=>document.querySelector('.tc-compose select').value===r,role)
+        }
+        await target('qa')
+        assert.deepEqual(await selected(),[])
+        assert.equal(await js(()=>document.querySelector('.tc-next textarea').value),'')
+        await edit('仅咨询，不附带复验材料')
+        await target('')
+        await see(v=>document.querySelector('.tc-next textarea').value===v,answer)
+        assert.deepEqual(await selected(),[false,true])
+      }
+      for (const [selector,label] of [['button.agent-return',''],['button','查看任务']]) {
+        await click('.reply-questions button')
+        await see(()=>!!document.querySelector('button.agent-return'))
+        await click(selector,label)
+        await see(()=>!!document.querySelector('.review-choices'))
+        assert.match(await js(()=>document.querySelector('.review-choices [aria-pressed=true]').textContent),/答复/)
+        assert.equal(await js(()=>document.querySelector('.tc-next textarea').value),answer)
+        assert.deepEqual(await selected(),[false,true])
+      }
       if(process.env.CX_SHOTS){
         await wait(300)
         // 普通协作的左侧交付区包含真实临时目录，公开样例只截右侧操作面板。
@@ -93,6 +165,8 @@ async function check(flow){
         const p=team().preview
         assert.deepEqual(p.packets.map(r=>r.role),[role])
         assert.ok(p.packets[0].text.includes(text)&&!p.packets[0].text.includes(other))
+        assert.equal(p.packets[0].text.includes('only-for-reply-270'),role==='qa')
+        assert.equal(p.packets[0].text.includes('B002,2'),role==='arch')
         const modal=await js(()=>document.querySelector('dialog[open] .review-notice').innerText)
         assert.ok(modal.includes(label)&&modal.includes(role==='qa'?'测试工程师':'技术架构师')&&modal.includes('再次计费'))
         await click('dialog[open] .actions button','取消')

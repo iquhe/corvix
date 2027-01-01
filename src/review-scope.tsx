@@ -1,20 +1,78 @@
-import { useState } from 'react'
+import { useEffect, useReducer } from 'react'
+import { replyKey } from './reply-draft'
 import { inboxProgress } from './inbox-progress'
-import type { ReviewScope, Task, TeamView } from './model'
+import type { Job, ReviewScope, Task, TeamView } from './model'
 
 const labels = { retry:'重试', reply:'答复', first:'首次派发' }
 
-// 只选择服务端给出的组。草稿沿用原来的节点、岗位和轮次绑定，打开预览后以实际回执为准。
-export function useReviewScope(view: TeamView) {
-  const [choice, choose] = useState<{ rev: string; kind: ReviewScope }>()
+// 只记当前窗口的选择，不缓存批准或正文。按版本和收件人核对，普通刷新不影响选择。
+type Memory = {
+  version: string
+  selected?: { kind: ReviewScope; key: string }
+  ask?: { role: Job; key: string }
+  files: Map<ReviewScope, { key: string; picked: Set<string> }>
+}
+const byTask = new Map<string, Memory>()
+
+export function useReviewScope(task: Task, view: TeamView, files: {file:string; layer?:string}[]) {
+  const [, redraw] = useReducer(n => n + 1, 0)
+  const tip = task.versions.at(-1)!
+  const version = JSON.stringify([task.versions.length, tip.hash, view.round])
+  const prior = byTask.get(task.id)
+  const memory: Memory = prior?.version === version ? prior : { version, files:new Map() }
+  const save = () => { byTask.set(task.id, memory); redraw() }
+  useEffect(() => {
+    const last = byTask.get(task.id)
+    if (task.team?.closed || (last && last.version !== version)) byTask.delete(task.id)
+  }, [task.id, task.team?.closed, version])
+
   const groups = view.reviewGroups ?? []
-  const selected = view.preview?.reviewScope ?? (choice && choice.rev === view.rev ? choice.kind : undefined)
-  const group = groups.find(g => g.kind === selected) ?? groups[0]
-  const plan = !group ? view : view.next?.length
-    ? { ...view, next: view.next.filter(x => group.roles.includes(x.role)) }
-    : { ...view, roles: group.roles }
-  return { plan, kind: group?.kind, mixed: groups.length > 1,
-    choose: (kind: ReviewScope) => choose({ rev:view.rev, kind }) }
+  const choices = groups.map(group => {
+    const plan = view.next?.length
+      ? { ...view, next:view.next.filter(x => group.roles.includes(x.role)) }
+      : { ...view, roles:group.roles }
+    return { plan, kind:group.kind, key:replyKey(task, plan, '') }
+  })
+  const chosen = choices.find(x => x.kind === view.preview?.reviewScope)
+    ?? choices.find(x => x.kind === memory.selected?.kind && x.key === memory.selected.key)
+    ?? choices[0]
+  const plan = chosen?.plan ?? view
+  const kind = chosen?.kind ?? 'first'
+  const key = chosen?.key ?? replyKey(task, plan, '')
+  const saved = memory.files.get(kind)
+  // 文件可能在投影中重排。按层次与文件名恢复，再映射到本次投影的下标。
+  const identity = (i: number) => JSON.stringify([files[i].layer, files[i].file])
+  const selected = key && saved?.key === key
+    ? files.flatMap((_,i) => saved.picked.has(identity(i)) ? [i] : [])
+    : tip.diff.map((_,i) => i)
+  const ask = memory.ask
+  const to = ask && ask.key === replyKey(task, view, ask.role) ? ask.role : '' as const
+  return {
+    plan, kind:chosen?.kind, mixed:groups.length > 1, selected, to,
+    choose(next: ReviewScope) {
+      const id = choices.find(x => x.kind === next)?.key
+      memory.selected = id ? { kind:next, key:id } : undefined
+      save()
+    },
+    target(role: Job | '') {
+      const id = replyKey(task, view, role)
+      memory.ask = role && id ? { role, key:id } : undefined
+      save()
+    },
+    pick(indices: number[]) {
+      if (!key) return
+      memory.files.set(kind, { key, picked:new Set(indices.map(identity)) })
+      save()
+    },
+    reset() {
+      if (view.preview?.kind === 'ask') memory.ask = undefined
+      else if (view.preview?.kind === 'check') {
+        if (memory.files.get(kind)?.key === key) memory.files.delete(kind)
+        if (memory.selected?.kind === kind && memory.selected.key === key) memory.selected = undefined
+      }
+      redraw()
+    },
+  }
 }
 
 type Props = { task: Task; view: TeamView; scope: ReturnType<typeof useReviewScope>; disabled: boolean }

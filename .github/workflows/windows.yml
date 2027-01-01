@@ -218,6 +218,8 @@ jobs:
             if (Test-Path -LiteralPath $scratch.FullName) { throw '项目隔离测试目录未清理' }
             Write-Host '跨项目隔离临时目录已清理'
           }
+      - name: 核对答复草稿、独立咨询与接收方隔离
+        run: node --test test/reply-draft.test.mjs
       - name: 对比普通协作和工作流的答复与重试窗口
         timeout-minutes: 4
         run: |
